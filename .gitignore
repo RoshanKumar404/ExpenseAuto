@@ -1,0 +1,42 @@
+# Built application files
+**/build/
+build/
+*.apk
+*.aar
+*.aab
+
+# Gradle files
+.gradle/
+buildOutputCleanup/
+
+# Android Studio and IntelliJ files
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+
+# Local configuration & environment
+local.properties
+secrets.properties
+
+# Log files
+*.log
+
+# Keystores & sensitive credentials
+*.jks
+*.keystore
+*.key
+*.pem
+*.p12
+*.pkcs12
+google-services.json
+
+# Native / C++
+.externalNativeBuild/
+.cxx/
+captures/
+
+# OS generated files
+.DS_Store
+Thumbs.db
