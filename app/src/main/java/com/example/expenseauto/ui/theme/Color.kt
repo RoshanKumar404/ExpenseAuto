@@ -2,56 +2,52 @@ package com.example.expenseauto.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Light Color Palette (Teal / Emerald Modern Financial)
-val EmeraldPrimaryLight = Color(0xFF006D60)
-val EmeraldOnPrimaryLight = Color(0xFFFFFFFF)
-val EmeraldPrimaryContainerLight = Color(0xFF71F7E2)
-val EmeraldOnPrimaryContainerLight = Color(0xFF00201B)
+// =========================================================================
+// Warm Paper & Moss Palette (unslop tokens)
+// =========================================================================
 
-val SlateSecondaryLight = Color(0xFF4A635E)
-val SlateOnSecondaryLight = Color(0xFFFFFFFF)
-val SlateSecondaryContainerLight = Color(0xFFCCE8E2)
-val SlateOnSecondaryContainerLight = Color(0xFF05201C)
+// Light Warm Paper Neutrals
+val WarmBgLight = Color(0xFFF7F4EE)          // Page canvas
+val WarmSurfaceLight = Color(0xFFFDFBF7)     // Card & bar surface
+val WarmRaisedLight = Color(0xFFEFE9DF)      // Inset box, secondary button, icon box
+val WarmBorderLight = Color(0xFFE2DBD0)      // Quiet hairline border
+val WarmBorderStrongLight = Color(0xFFD2C9BA)
+val WarmTextPrimaryLight = Color(0xFF1F1B16) // Ink primary text (14.4:1 on card)
+val WarmTextSecondaryLight = Color(0xFF5E554A) // Secondary text (6.5:1 on card)
+val WarmTextMutedLight = Color(0xFF7B7266)   // Muted meta & icons (4.65:1 on card)
 
-val AmberTertiaryLight = Color(0xFF456179)
-val AmberOnTertiaryLight = Color(0xFFFFFFFF)
-val AmberTertiaryContainerLight = Color(0xFFCCE5FF)
-val AmberOnTertiaryContainerLight = Color(0xFF001E31)
+// Dark Warm Neutrals
+val WarmBgDark = Color(0xFF161513)           // Page canvas
+val WarmSurfaceDark = Color(0xFF1C1A18)      // Card & bar surface
+val WarmRaisedDark = Color(0xFF262421)       // Inset box, secondary button, icon box
+val WarmBorderDark = Color(0xFF2E2A26)       // Quiet hairline border
+val WarmBorderStrongDark = Color(0xFF3E3933)
+val WarmTextPrimaryDark = Color(0xFFEFE9DE)  // Primary text
+val WarmTextSecondaryDark = Color(0xFFAAA398) // Secondary text
+val WarmTextMutedDark = Color(0xFF8A847A)    // Muted meta & icons
 
-val BackgroundLight = Color(0xFFF7FAF9)
-val OnBackgroundLight = Color(0xFF161D1B)
-val SurfaceLight = Color(0xFFFFFFFF)
-val OnSurfaceLight = Color(0xFF161D1B)
-val SurfaceVariantLight = Color(0xFFE0EAE6)
-val OnSurfaceVariantLight = Color(0xFF3F4946)
+// Single Brand Accent (Moss Green)
+val MossAccentLight = Color(0xFF2E5831)      // 8.1:1 with white text
+val MossAccentSubtleLight = Color(0xFFE7EFE8)
+val MossAccentDark = Color(0xFF81C784)       // High-contrast sage on dark surfaces
+val MossAccentSubtleDark = Color(0xFF203022)
 
-// Dark Color Palette (Deep Slate & Glowing Emerald)
-val EmeraldPrimaryDark = Color(0xFF51DBC6)
-val EmeraldOnPrimaryDark = Color(0xFF003730)
-val EmeraldPrimaryContainerDark = Color(0xFF005147)
-val EmeraldOnPrimaryContainerDark = Color(0xFF71F7E2)
+// Semantic Colors (reserved strictly for income/expense figures, chart series, and alerts)
+val SemanticIncomeLight = Color(0xFF15803D)  // 4.96:1 on #FDFBF7
+val SemanticExpenseLight = Color(0xFFDC2626) // 4.68:1 on #FDFBF7
+val SemanticIncomeDark = Color(0xFF4CC38A)
+val SemanticExpenseDark = Color(0xFFE5484D)
 
-val SlateSecondaryDark = Color(0xFFB1CCC6)
-val SlateOnSecondaryDark = Color(0xFF1C3530)
-val SlateSecondaryContainerDark = Color(0xFF334B46)
-val SlateOnSecondaryContainerDark = Color(0xFFCCE8E2)
+val WarningContainerLight = Color(0xFFFEF3C7)
+val WarningBorderLight = Color(0xFFF59E0B)
+val WarningTextLight = Color(0xFF78350F)
 
-val AmberTertiaryDark = Color(0xFFACC9E6)
-val AmberOnTertiaryDark = Color(0xFF143349)
-val AmberTertiaryContainerDark = Color(0xFF2D4A60)
-val AmberOnTertiaryContainerDark = Color(0xFFCCE5FF)
-
-val BackgroundDark = Color(0xFF0F1514)
-val OnBackgroundDark = Color(0xFFDEE4E1)
-val SurfaceDark = Color(0xFF161E1D)
-val OnSurfaceDark = Color(0xFFDEE4E1)
-val SurfaceVariantDark = Color(0xFF263230)
-val OnSurfaceVariantDark = Color(0xFFBFC9C5)
-
-// Transaction Specific Accents
-val ExpenseRed = Color(0xFFD32F2F)
-val ExpenseRedContainer = Color(0xFFFFEBEE)
-val ExpenseRedDark = Color(0xFFEF5350)
-val IncomeGreen = Color(0xFF2E7D32)
-val IncomeGreenContainer = Color(0xFFE8F5E9)
-val IncomeGreenDark = Color(0xFF66BB6A)
+// Semantic Compatibility Aliases
+val FlatOrangeDark = SemanticExpenseLight
+val FlatBlueDark = MossAccentLight
+val FlatGreenDark = SemanticIncomeLight
+val FlatCyanDark = MossAccentLight
+val FlatAmber = WarningBorderLight
+val FlatBorder = WarmRaisedLight
+val FlatText = WarmTextPrimaryLight
+val SagePrimary = MossAccentLight

@@ -1,14 +1,11 @@
 package com.example.expenseauto.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 
 enum class ThemeMode {
     SYSTEM,
@@ -17,71 +14,74 @@ enum class ThemeMode {
     DARK
 }
 
-private val DarkColorScheme = darkColorScheme(
-    primary = EmeraldPrimaryDark,
-    onPrimary = EmeraldOnPrimaryDark,
-    primaryContainer = EmeraldPrimaryContainerDark,
-    onPrimaryContainer = EmeraldOnPrimaryContainerDark,
-    secondary = SlateSecondaryDark,
-    onSecondary = SlateOnSecondaryDark,
-    secondaryContainer = SlateSecondaryContainerDark,
-    onSecondaryContainer = SlateOnSecondaryContainerDark,
-    tertiary = AmberTertiaryDark,
-    onTertiary = AmberOnTertiaryDark,
-    tertiaryContainer = AmberTertiaryContainerDark,
-    onTertiaryContainer = AmberOnTertiaryContainerDark,
-    background = BackgroundDark,
-    onBackground = OnBackgroundDark,
-    surface = SurfaceDark,
-    onSurface = OnSurfaceDark,
-    surfaceVariant = SurfaceVariantDark,
-    onSurfaceVariant = OnSurfaceVariantDark
+private val WarmDarkColorScheme = darkColorScheme(
+    primary = MossAccentDark,
+    onPrimary = WarmBgDark,
+    primaryContainer = MossAccentSubtleDark,
+    onPrimaryContainer = WarmTextPrimaryDark,
+    secondary = SemanticIncomeDark,
+    onSecondary = WarmBgDark,
+    secondaryContainer = WarmRaisedDark,
+    onSecondaryContainer = WarmTextPrimaryDark,
+    tertiary = WarmTextSecondaryDark,
+    onTertiary = WarmBgDark,
+    tertiaryContainer = WarmRaisedDark,
+    onTertiaryContainer = WarmTextPrimaryDark,
+    error = SemanticExpenseDark,
+    onError = WarmBgDark,
+    errorContainer = WarmRaisedDark,
+    onErrorContainer = WarmTextPrimaryDark,
+    background = WarmBgDark,
+    onBackground = WarmTextPrimaryDark,
+    surface = WarmSurfaceDark,
+    onSurface = WarmTextPrimaryDark,
+    surfaceVariant = WarmRaisedDark,
+    onSurfaceVariant = WarmTextSecondaryDark,
+    outline = WarmBorderStrongDark,
+    outlineVariant = WarmBorderDark
 )
 
-private val LightColorScheme = lightColorScheme(
-    primary = EmeraldPrimaryLight,
-    onPrimary = EmeraldOnPrimaryLight,
-    primaryContainer = EmeraldPrimaryContainerLight,
-    onPrimaryContainer = EmeraldOnPrimaryContainerLight,
-    secondary = SlateSecondaryLight,
-    onSecondary = SlateOnSecondaryLight,
-    secondaryContainer = SlateSecondaryContainerLight,
-    onSecondaryContainer = SlateOnSecondaryContainerLight,
-    tertiary = AmberTertiaryLight,
-    onTertiary = AmberOnTertiaryLight,
-    tertiaryContainer = AmberTertiaryContainerLight,
-    onTertiaryContainer = AmberOnTertiaryContainerLight,
-    background = BackgroundLight,
-    onBackground = OnBackgroundLight,
-    surface = SurfaceLight,
-    onSurface = OnSurfaceLight,
-    surfaceVariant = SurfaceVariantLight,
-    onSurfaceVariant = OnSurfaceVariantLight
+private val WarmLightColorScheme = lightColorScheme(
+    primary = MossAccentLight,
+    onPrimary = Color.White,
+    primaryContainer = MossAccentSubtleLight,
+    onPrimaryContainer = WarmTextPrimaryLight,
+    secondary = SemanticIncomeLight,
+    onSecondary = Color.White,
+    secondaryContainer = WarmRaisedLight,
+    onSecondaryContainer = WarmTextPrimaryLight,
+    tertiary = WarmTextSecondaryLight,
+    onTertiary = Color.White,
+    tertiaryContainer = WarmRaisedLight,
+    onTertiaryContainer = WarmTextPrimaryLight,
+    error = SemanticExpenseLight,
+    onError = Color.White,
+    errorContainer = WarmRaisedLight,
+    onErrorContainer = WarmTextPrimaryLight,
+    background = WarmBgLight,
+    onBackground = WarmTextPrimaryLight,
+    surface = WarmSurfaceLight,
+    onSurface = WarmTextPrimaryLight,
+    surfaceVariant = WarmRaisedLight,
+    onSurfaceVariant = WarmTextSecondaryLight,
+    outline = WarmBorderStrongLight,
+    outlineVariant = WarmBorderLight
 )
 
 @Composable
 fun ExpenseAutoTheme(
-    themeMode: ThemeMode = ThemeMode.DYNAMIC,
+    themeMode: ThemeMode = ThemeMode.LIGHT,
     content: @Composable () -> Unit
 ) {
     val isSystemDark = isSystemInDarkTheme()
     val isDark = when (themeMode) {
         ThemeMode.SYSTEM -> isSystemDark
-        ThemeMode.DYNAMIC -> isSystemDark
+        ThemeMode.DYNAMIC -> false
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
 
-    val context = LocalContext.current
-    val colorScheme = when {
-        // Material You dynamic theming on Android 12+ (API 31+)
-        (themeMode == ThemeMode.DYNAMIC || themeMode == ThemeMode.SYSTEM) &&
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        isDark -> DarkColorScheme
-        else -> LightColorScheme
-    }
+    val colorScheme = if (isDark) WarmDarkColorScheme else WarmLightColorScheme
 
     MaterialTheme(
         colorScheme = colorScheme,

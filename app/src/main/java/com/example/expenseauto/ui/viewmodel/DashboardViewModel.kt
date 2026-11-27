@@ -15,14 +15,21 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
+import com.example.expenseauto.parser.BankRule
+import kotlinx.coroutines.launch
+
 data class DashboardUiState(
     val recordedBalancePaise: Long = 0L,
     val incomePaise: Long = 0L,
     val expensePaise: Long = 0L,
     val pendingCount: Int = 0,
     val recentTransactions: List<Transaction> = emptyList(),
+    val allTransactions: List<Transaction> = emptyList(),
     val categoriesMap: Map<String, Category> = emptyMap(),
-    val showBalanceHelpSheet: Boolean = false
+    val showBalanceHelpSheet: Boolean = false,
+    val enabledBankIds: Set<String> = emptySet(),
+    val customBankRules: List<BankRule> = emptyList(),
+    val showBankSelectorDialog: Boolean = false
 )
 
 class DashboardViewModel(
@@ -33,6 +40,7 @@ class DashboardViewModel(
 ) : ViewModel() {
 
     private val _showBalanceHelpSheet = MutableStateFlow(false)
+    private val _showBankSelectorDialog = MutableStateFlow(false)
 
     private val totalsFlow = combine(
         transactionRepository.observeRecordedBalance(0L, Long.MAX_VALUE),
@@ -43,12 +51,21 @@ class DashboardViewModel(
         Totals(balance, income, expense, pending)
     }
 
+    private val bankPrefsFlow = combine(
+        accountRepository.observeEnabledBankIds(),
+        accountRepository.observeCustomBankRules(),
+        _showBankSelectorDialog
+    ) { enabled, custom, dialog ->
+        BankPrefs(enabled, custom, dialog)
+    }
+
     private val txsAndCategoriesFlow = combine(
         transactionRepository.observeAllTransactions(),
         categoryRepository.observeAllCategories(),
-        _showBalanceHelpSheet
-    ) { allTxs, categories, helpSheet ->
-        TxsAndCategories(allTxs, categories, helpSheet)
+        _showBalanceHelpSheet,
+        bankPrefsFlow
+    ) { allTxs, categories, helpSheet, prefs ->
+        TxsAndCategories(allTxs, categories, helpSheet, prefs)
     }
 
     val uiState: StateFlow<DashboardUiState> = combine(
@@ -61,8 +78,12 @@ class DashboardViewModel(
             expensePaise = totals.expense,
             pendingCount = totals.pending,
             recentTransactions = txsCat.txs.take(10),
+            allTransactions = txsCat.txs,
             categoriesMap = txsCat.categories.associateBy { it.id },
-            showBalanceHelpSheet = txsCat.helpSheet
+            showBalanceHelpSheet = txsCat.helpSheet,
+            enabledBankIds = txsCat.bankPrefs.enabledBanks,
+            customBankRules = txsCat.bankPrefs.customRules,
+            showBankSelectorDialog = txsCat.bankPrefs.bankDialog
         )
     }.stateIn(
         scope = viewModelScope,
@@ -74,8 +95,37 @@ class DashboardViewModel(
         _showBalanceHelpSheet.value = show
     }
 
+    fun toggleBankSelectorDialog(show: Boolean) {
+        _showBankSelectorDialog.value = show
+    }
+
+    fun toggleBankEnabled(bankId: String, isEnabled: Boolean) {
+        viewModelScope.launch {
+            accountRepository.toggleBankEnabled(bankId, isEnabled)
+        }
+    }
+
+    fun addCustomBank(name: String, senderPattern: String?) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            accountRepository.addCustomBank(name, senderPattern)
+        }
+    }
+
+    fun deleteTransaction(id: String) {
+        viewModelScope.launch {
+            transactionRepository.deleteTransactionCompletely(id)
+        }
+    }
+
     private data class Totals(val balance: Long, val income: Long, val expense: Long, val pending: Int)
-    private data class TxsAndCategories(val txs: List<Transaction>, val categories: List<Category>, val helpSheet: Boolean)
+    private data class BankPrefs(val enabledBanks: Set<String>, val customRules: List<BankRule>, val bankDialog: Boolean)
+    private data class TxsAndCategories(
+        val txs: List<Transaction>,
+        val categories: List<Category>,
+        val helpSheet: Boolean,
+        val bankPrefs: BankPrefs
+    )
 
     class Factory(
         private val transactionRepository: TransactionRepository,

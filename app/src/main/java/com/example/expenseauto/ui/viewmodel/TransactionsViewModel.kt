@@ -62,7 +62,7 @@ class TransactionsViewModel(
 
     fun deleteTransaction(id: String) {
         viewModelScope.launch {
-            transactionRepository.softDeleteTransaction(id)
+            transactionRepository.deleteTransactionCompletely(id)
         }
     }
 

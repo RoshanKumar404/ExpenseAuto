@@ -90,6 +90,34 @@ class PendingQueueViewModel(
         }
     }
 
+    fun bulkApprove(items: List<Pair<String, String>>) {
+        viewModelScope.launch {
+            _isProcessing.value = true
+            var count = 0
+            for ((id, catId) in items) {
+                if (pendingRepository.approvePendingTransaction(id, catId) is AppResult.Success) {
+                    count++
+                }
+            }
+            _message.value = "$count transaction(s) approved!"
+            _isProcessing.value = false
+        }
+    }
+
+    fun bulkReject(pendingIds: List<String>) {
+        viewModelScope.launch {
+            _isProcessing.value = true
+            var count = 0
+            for (id in pendingIds) {
+                if (pendingRepository.rejectPendingTransaction(id) is AppResult.Success) {
+                    count++
+                }
+            }
+            _message.value = "$count item(s) rejected"
+            _isProcessing.value = false
+        }
+    }
+
     fun clearMessage() {
         _message.value = null
     }
