@@ -3,6 +3,7 @@ package com.example.expenseauto.parser
 import com.example.expenseauto.core.model.EventType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ParserEngineTest {
@@ -69,5 +70,73 @@ class ParserEngineTest {
 
         assertEquals("REF:DEBIT:412345678901", fp1)
         assertEquals(fp1, fp2)
+    }
+
+    @Test
+    fun `isAllowedSource filters financial apps and rejects non-financial apps`() {
+        // Direct bank & UPI apps -> ALLOWED
+        assertTrue(KnownBankRules.isAllowedSource("com.snapwork.hdfc", "HDFC", "Rs 500 debited"))
+        assertTrue(KnownBankRules.isAllowedSource("com.google.android.apps.nbu.paisa.user", "GPay", "Paid Rs 120"))
+        assertTrue(KnownBankRules.isAllowedSource("com.phonepe.app", "PhonePe", "Payment successful"))
+
+        // System SMS app with financial keywords / bank title -> ALLOWED
+        assertTrue(KnownBankRules.isAllowedSource("com.google.android.apps.messaging", "HDFCBK", "Rs 500 debited from A/c 1234"))
+        assertTrue(KnownBankRules.isAllowedSource("com.samsung.android.messaging", "SMS", "Your account XX1234 credited with Rs 2000"))
+
+        // Non-financial apps (WhatsApp, Instagram, games) -> REJECTED
+        assertFalse(KnownBankRules.isAllowedSource("com.whatsapp", "Mom", "Hey, I paid Rs 500 for dinner"))
+        assertFalse(KnownBankRules.isAllowedSource("com.instagram.android", "Direct", "Check this cool post!"))
+        assertFalse(KnownBankRules.isAllowedSource("com.supercell.clashofclans", "Game", "Your base is under attack"))
+    }
+
+    @Test
+    fun `isAllowedSource respects user active bank selection`() {
+        val hdfcOnly = setOf("hdfc", "upi_apps")
+
+        // HDFC notification with HDFC active -> ALLOWED
+        assertTrue(KnownBankRules.isAllowedSource("com.snapwork.hdfc", "HDFCBK", "Rs 500 debited", hdfcOnly))
+
+        // ICICI notification with HDFC active -> DISCARDED
+        assertFalse(KnownBankRules.isAllowedSource("com.csam.icici.bank.imobile", "ICICIB", "Rs 1000 debited", hdfcOnly))
+    }
+
+    @Test
+    fun `custom user bank rules are supported in filtering and parsing`() {
+        val customRule = KnownBankRules.createCustomRule("DBS Bank", "DBSBNK")
+        val customRuleList = listOf(customRule)
+
+        // Custom bank notification passes isAllowedSource
+        assertTrue(KnownBankRules.isAllowedSource("com.google.android.apps.messaging", "DBSBNK", "Rs 750.00 debited from A/c **9876 to Zomato", setOf(customRule.id), customRuleList))
+
+        // Parser matches custom bank rule and extracts amount
+        val parsed = ParserEngine.parse("com.google.android.apps.messaging", "DBSBNK", "Rs 750.00 debited from A/c **9876 to Zomato", System.currentTimeMillis(), setOf(customRule.id), customRuleList)
+
+        assertEquals(EventType.DEBIT, parsed.type)
+        assertEquals(75000L, parsed.amountPaise)
+        assertEquals("9876", parsed.accountHint)
+    }
+
+    @Test
+    fun `promotional marketing notifications are classified as UNKNOWN and yield 0 amount`() {
+        val promoText1 = "Get up to 50% Off on Health Essentials + 10% extra cashback Delivered Quick"
+        val parsed1 = ParserEngine.parse("com.blinkit.app", "Blinkit", promoText1, System.currentTimeMillis())
+
+        assertEquals(EventType.UNKNOWN, parsed1.type)
+        assertEquals(0L, parsed1.amountPaise)
+
+        val promoText2 = "Get Flat 50% Off on Biscuits + 10% extra cashback Delivered Quick"
+        val parsed2 = ParserEngine.parse("com.blinkit.app", "Blinkit", promoText2, System.currentTimeMillis())
+
+        assertEquals(EventType.UNKNOWN, parsed2.type)
+        assertEquals(0L, parsed2.amountPaise)
+    }
+
+    @Test
+    fun `extractAmountPaise handles slash dash suffix and merchant cleaning strips VPA handles`() {
+        val textWithSlashDash = "Rs. 650/- debited from A/c **4321 to VPA swiggy@okaxis on 15-May-24"
+        val parsed = ParserEngine.parse("com.snapwork.hdfc", "HDFCBK", textWithSlashDash, System.currentTimeMillis())
+
+        assertEquals(65000L, parsed.amountPaise) // ₹650.00 = 65000 paise
+        assertEquals("Swiggy", parsed.merchant)
     }
 }

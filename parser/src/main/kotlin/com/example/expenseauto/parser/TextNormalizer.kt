@@ -36,20 +36,30 @@ object TextNormalizer {
     }
 
     /**
-     * Cleans up merchant strings (removes excess tokens like VPA, UPI, Inc, etc.)
+     * Cleans up merchant strings (removes excess tokens like VPA handles, dates, UPI noise, etc.)
+     * and normalizes title casing.
      */
     fun cleanMerchant(rawMerchant: String?): String? {
         if (rawMerchant.isNullOrBlank()) return null
-        var m = rawMerchant.trim()
-            .replace("(?i)^to\\s+".toRegex(), "")
-            .replace("(?i)^at\\s+".toRegex(), "")
-            .replace("(?i)^for\\s+".toRegex(), "")
-            .replace("(?i)^via\\s+".toRegex(), "")
-            .replace("(?i)vpa\\s+.*".toRegex(), "")
-            .replace("(?i)ref.*".toRegex(), "")
+        val m = rawMerchant.trim()
+            .replace("(?i)^(?:to|at|for|via|from|vpa|info\\s*:)\\s+".toRegex(), "")
+            .replace("(?i)\\s+@[a-zA-Z0-9_\\-]+".toRegex(), "") // Strip VPA handles e.g. @okaxis
+            .replace("(?i)@[a-zA-Z0-9_\\-]+".toRegex(), "")
+            .replace("(?i)\\s+vpa\\b.*".toRegex(), "")
+            .replace("(?i)\\s+(?:on|dated|at)\\s+\\d{1,2}[-/\\s][a-zA-Z0-9]+.*".toRegex(), "")
+            .replace("(?i)\\s+(?:ref|utr|upi|avl|bal|avail|total).*".toRegex(), "")
+            .replace("[.,\\-]$".toRegex(), "")
             .trim()
 
-        if (m.endsWith(".")) m = m.dropLast(1).trim()
-        return m.ifEmpty { null }
+        if (m.matches("(?i)^(?:a/c|acct|account|card|bank)\\b.*".toRegex())) return null
+        if (m.length < 2) return null
+
+        // Capitalize merchant name nicely (e.g. swiggy -> Swiggy, SWIGGY -> Swiggy)
+        return m.split(" ")
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { word ->
+                word.lowercase().replaceFirstChar { char -> char.uppercase() }
+            }
+            .ifEmpty { null }
     }
 }

@@ -41,6 +41,9 @@ interface PendingTransactionDao {
     @Query("SELECT COUNT(*) FROM pending_transactions WHERE status = 'PENDING'")
     suspend fun countPendingSync(): Int
 
+    @Query("DELETE FROM pending_transactions WHERE amount_paise <= 0")
+    suspend fun deleteZeroAmountPending(): Int
+
     /**
      * Atomically transitions state from [fromStatus] to [toStatus].
      * Returns 1 if updated, 0 if already transitioned (concurrency guard).

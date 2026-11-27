@@ -35,8 +35,26 @@ object EventClassifier {
         "debited", "debit", "spent", "paid", "sent to", "withdrawn", "purchase", "charged"
     )
 
+    private val PROMOTIONAL_KEYWORDS = listOf(
+        "% off", "get up to", "get flat", "extra cashback", "cashback offer",
+        "use code", "promocode", "promo code", "discount on", "buy 1 get",
+        "valid till", "delivered quick", "cashback*"
+    )
+
+    private val EXPLICIT_TRANSACTION_VERBS = listOf(
+        "debited", "credited", "refund of", "refunded", "reversal of", "reversed",
+        "paid rs", "spent rs", "received rs", "transferred"
+    )
+
     fun classify(text: String): EventType {
         val lower = text.lowercase()
+
+        // 0. Marketing / Promotional offers skip financial queue unless there's an explicit financial verb
+        val isPromotional = PROMOTIONAL_KEYWORDS.any { lower.contains(it) }
+        val hasExplicitTransactionVerb = EXPLICIT_TRANSACTION_VERBS.any { lower.contains(it) }
+        if (isPromotional && !hasExplicitTransactionVerb) {
+            return EventType.UNKNOWN
+        }
 
         // 1. Failed payments take precedence (must not create transaction)
         if (FAILED_KEYWORDS.any { lower.contains(it) }) {

@@ -7,7 +7,7 @@ import kotlin.math.roundToLong
 object ParserEngine {
 
     private val CURRENCY_AMOUNT_REGEX = Regex(
-        "(?i)(?:Rs\\.?|INR|₹)\\s*(\\d+(?:\\.\\d{1,2})?)|(\\d+(?:\\.\\d{1,2})?)\\s*(?:Rs\\.?|INR|₹)"
+        "(?i)(?:Rs\\.?|INR|₹|Amt\\.?|Amount)[:\\.-]?\\s*(\\d+(?:\\.\\d{1,2})?)(?:/-)?|(\\d+(?:\\.\\d{1,2})?)\\s*(?:Rs\\.?|INR|₹|/-)"
     )
 
     private val BALANCE_KEYWORDS = listOf(
@@ -24,7 +24,9 @@ object ParserEngine {
         packageName: String?,
         title: String?,
         text: String,
-        timestampMillis: Long
+        timestampMillis: Long,
+        activeBankIds: Set<String>? = null,
+        customRules: List<BankRule> = emptyList()
     ): ParsedEvent {
         val fullRaw = buildString {
             if (!title.isNullOrBlank()) append(title).append(" ")
@@ -36,8 +38,9 @@ object ParserEngine {
 
         val eventType = EventClassifier.classify(textNoCommas)
 
-        // Find matching bank rule
-        val rule = KnownBankRules.ALL_RULES.firstOrNull { r ->
+        // Find matching bank rule among user's active bank rules
+        val activeRules = KnownBankRules.getActiveRules(activeBankIds, customRules)
+        val rule = activeRules.firstOrNull { r ->
             (packageName != null && r.packageNames.contains(packageName)) ||
                     r.senderPatterns.any { pattern -> title?.contains(pattern, ignoreCase = true) == true || text.contains(pattern, ignoreCase = true) }
         }
@@ -101,7 +104,7 @@ object ParserEngine {
         }
 
         // Fallback: search for numbers after debit/credit keywords
-        val keywordRegex = Regex("(?i)(?:debited|credited|paid|spent|received)\\s+(?:by|for|of)?\\s*(?:Rs\\.?|INR|₹)?\\s*(\\d+(?:\\.\\d{1,2})?)")
+        val keywordRegex = Regex("(?i)(?:debited|credited|paid|spent|received|withdrawn)\\s+(?:by|for|of)?\\s*(?:Rs\\.?|INR|₹|Amt\\.?)?\\s*(\\d+(?:\\.\\d{1,2})?)(?:/-)?")
         val keywordMatch = keywordRegex.find(text)
         if (keywordMatch != null) {
             val amountDouble = keywordMatch.groupValues[1].toDoubleOrNull()

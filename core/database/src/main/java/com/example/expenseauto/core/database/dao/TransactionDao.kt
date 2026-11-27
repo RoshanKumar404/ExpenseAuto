@@ -36,6 +36,9 @@ interface TransactionDao {
     @Query("UPDATE transactions SET deleted_at = :deletedAt WHERE id = :id AND deleted_at IS NULL")
     suspend fun softDelete(id: String, deletedAt: Long): Int
 
+    @Query("DELETE FROM transactions WHERE id = :id")
+    suspend fun deleteHard(id: String): Int
+
     @Query("SELECT COALESCE(SUM(amount_paise), 0) FROM transactions WHERE type = :type AND occurred_at >= :startMillis AND occurred_at <= :endMillis AND deleted_at IS NULL")
     fun observeSumByType(type: TransactionType, startMillis: Long, endMillis: Long): Flow<Long>
 
@@ -97,4 +100,15 @@ interface TransactionDao {
         ORDER BY occurred_at DESC
     """)
     suspend fun getCandidatesForLinking(minOccurredAt: Long, maxOccurredAt: Long): List<TransactionEntity>
+
+    @Query("""
+        SELECT category_id FROM transactions
+        WHERE (merchant IS NOT NULL AND LOWER(merchant) = LOWER(:merchant))
+           OR LOWER(title) = LOWER(:merchant)
+          AND deleted_at IS NULL
+        GROUP BY category_id
+        ORDER BY COUNT(*) DESC
+        LIMIT 1
+    """)
+    suspend fun getLearnedCategoryForMerchant(merchant: String): String?
 }
