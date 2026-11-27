@@ -5,16 +5,35 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -22,14 +41,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.example.expenseauto.service.ExpenseNotificationListener
+import com.example.expenseauto.ui.component.FlatTokens
 import com.example.expenseauto.ui.screen.AddEditTransactionDialog
 import com.example.expenseauto.ui.screen.CategoriesScreen
 import com.example.expenseauto.ui.screen.DashboardScreen
 import com.example.expenseauto.ui.screen.PendingQueueScreen
 import com.example.expenseauto.ui.screen.TransactionsScreen
 import com.example.expenseauto.ui.theme.ExpenseAutoTheme
+import com.example.expenseauto.ui.theme.ThemeMode
 import com.example.expenseauto.ui.viewmodel.AddEditTransactionViewModel
 import com.example.expenseauto.ui.viewmodel.CategoriesViewModel
 import com.example.expenseauto.ui.viewmodel.DashboardViewModel
@@ -89,7 +119,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            var currentThemeMode by remember { mutableStateOf(com.example.expenseauto.ui.theme.ThemeMode.DYNAMIC) }
+            var currentThemeMode by remember { mutableStateOf(ThemeMode.LIGHT) }
             var currentUserName by remember { mutableStateOf("Roshan") }
 
             ExpenseAutoTheme(themeMode = currentThemeMode) {
@@ -112,45 +142,75 @@ class MainActivity : ComponentActivity() {
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
+                    containerColor = MaterialTheme.colorScheme.background,
                     bottomBar = {
-                        NavigationBar {
-                            NavigationBarItem(
-                                selected = selectedTab == NavTab.DASHBOARD,
-                                onClick = { selectedTab = NavTab.DASHBOARD },
-                                label = { Text("Dashboard") },
-                                icon = { Text("📊") }
-                            )
-                            NavigationBarItem(
-                                selected = selectedTab == NavTab.PENDING_QUEUE,
-                                onClick = { selectedTab = NavTab.PENDING_QUEUE },
-                                label = { Text("Pending") },
-                                icon = {
-                                    if (dashboardState.pendingCount > 0) {
-                                        BadgedBox(badge = { Badge { Text("${dashboardState.pendingCount}") } }) {
-                                            Text("📥")
-                                        }
-                                    } else {
-                                        Text("📥")
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 0.dp,
+                            shadowElevation = 0.dp
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                HorizontalDivider(
+                                    thickness = 1.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .navigationBarsPadding()
+                                        .padding(vertical = 6.dp, horizontal = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceAround,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    NavItem(
+                                        label = "Home",
+                                        icon = Icons.Default.Home,
+                                        selected = selectedTab == NavTab.DASHBOARD,
+                                        onClick = { selectedTab = NavTab.DASHBOARD }
+                                    )
+
+                                    NavItem(
+                                        label = "Pending",
+                                        icon = Icons.Default.Inbox,
+                                        badgeCount = dashboardState.pendingCount,
+                                        selected = selectedTab == NavTab.PENDING_QUEUE,
+                                        onClick = { selectedTab = NavTab.PENDING_QUEUE }
+                                    )
+
+                                    // Single primary accent Add button
+                                    Box(
+                                        modifier = Modifier
+                                            .size(FlatTokens.TileSize)
+                                            .clip(RoundedCornerShape(FlatTokens.ControlRadius))
+                                            .background(MaterialTheme.colorScheme.primary)
+                                            .clickable(role = Role.Button) { showAddDialog = true }
+                                            .semantics { contentDescription = "Add Transaction" },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Add,
+                                            contentDescription = "Add Transaction",
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.size(22.dp)
+                                        )
                                     }
+
+                                    NavItem(
+                                        label = "History",
+                                        icon = Icons.Default.BarChart,
+                                        selected = selectedTab == NavTab.TRANSACTIONS,
+                                        onClick = { selectedTab = NavTab.TRANSACTIONS }
+                                    )
+
+                                    NavItem(
+                                        label = "Budgets",
+                                        icon = Icons.Default.Category,
+                                        selected = selectedTab == NavTab.CATEGORIES,
+                                        onClick = { selectedTab = NavTab.CATEGORIES }
+                                    )
                                 }
-                            )
-                            NavigationBarItem(
-                                selected = selectedTab == NavTab.TRANSACTIONS,
-                                onClick = { selectedTab = NavTab.TRANSACTIONS },
-                                label = { Text("Transactions") },
-                                icon = { Text("💳") }
-                            )
-                            NavigationBarItem(
-                                selected = selectedTab == NavTab.CATEGORIES,
-                                onClick = { selectedTab = NavTab.CATEGORIES },
-                                label = { Text("Categories") },
-                                icon = { Text("🏷️") }
-                            )
-                        }
-                    },
-                    floatingActionButton = {
-                        FloatingActionButton(onClick = { showAddDialog = true }) {
-                            Text("+")
+                            }
                         }
                     }
                 ) { innerPadding ->
@@ -159,6 +219,10 @@ class MainActivity : ComponentActivity() {
                             NavTab.DASHBOARD -> DashboardScreen(
                                 uiState = dashboardState,
                                 onToggleHelpSheet = { dashboardViewModel.toggleBalanceHelpSheet(it) },
+                                onToggleBankDialog = { dashboardViewModel.toggleBankSelectorDialog(it) },
+                                onToggleBankEnabled = { bankId, isEnabled -> dashboardViewModel.toggleBankEnabled(bankId, isEnabled) },
+                                onAddCustomBank = { name, pattern -> dashboardViewModel.addCustomBank(name, pattern) },
+                                onDeleteTransaction = { id -> dashboardViewModel.deleteTransaction(id) },
                                 onNavigateToPending = { selectedTab = NavTab.PENDING_QUEUE },
                                 onNavigateToNotificationSettings = {
                                     startActivity(ExpenseNotificationListener.openSettingsIntent(this@MainActivity))
@@ -179,6 +243,12 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onReject = { pendingId ->
                                     pendingQueueViewModel.reject(pendingId)
+                                },
+                                onBulkApprove = { items ->
+                                    pendingQueueViewModel.bulkApprove(items)
+                                },
+                                onBulkReject = { ids ->
+                                    pendingQueueViewModel.bulkReject(ids)
                                 }
                             )
                             NavTab.TRANSACTIONS -> TransactionsScreen(
@@ -213,5 +283,73 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun NavItem(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    badgeCount: Int = 0
+) {
+    val activeColor = MaterialTheme.colorScheme.primary
+    val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val tint = if (selected) activeColor else inactiveColor
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .heightIn(min = FlatTokens.TouchTargetMin)
+            .clip(RoundedCornerShape(FlatTokens.ControlRadius))
+            .clickable(role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+    ) {
+        if (badgeCount > 0) {
+            BadgedBox(
+                badge = {
+                    Badge(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ) {
+                        Text("$badgeCount", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = tint,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        } else {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(2.dp))
+
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = tint
+        )
+
+        Spacer(modifier = Modifier.height(3.dp))
+
+        Box(
+            modifier = Modifier
+                .width(18.dp)
+                .height(2.dp)
+                .background(if (selected) activeColor else Color.Transparent)
+        )
     }
 }

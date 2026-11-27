@@ -1,7 +1,10 @@
 package com.example.expenseauto.ui.screen
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,27 +13,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,17 +42,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.expenseauto.core.model.Category
 import com.example.expenseauto.core.model.CategoryKind
 import com.example.expenseauto.core.model.TransactionType
-import com.example.expenseauto.ui.theme.ExpenseRed
-import com.example.expenseauto.ui.theme.IncomeGreen
+import com.example.expenseauto.ui.component.FlatSegmentedControl
+import com.example.expenseauto.ui.component.FlatTokens
+import com.example.expenseauto.ui.component.categoryIcon
+import com.example.expenseauto.ui.component.flatButtonElevation
+import com.example.expenseauto.ui.component.rememberReducedMotion
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddEditTransactionDialog(
     categories: List<Category>,
@@ -59,7 +62,6 @@ fun AddEditTransactionDialog(
     onConfirm: (title: String, amountText: String, type: TransactionType, categoryId: String) -> Unit,
     onCreateCategory: ((name: String, kind: CategoryKind) -> String)? = null
 ) {
-    // 0 = Expense, 1 = Income
     var selectedTabIndex by remember { mutableIntStateOf(0) }
     val currentType = if (selectedTabIndex == 0) TransactionType.EXPENSE else TransactionType.INCOME
     val targetKind = if (selectedTabIndex == 0) CategoryKind.EXPENSE else CategoryKind.INCOME
@@ -67,107 +69,104 @@ fun AddEditTransactionDialog(
     var title by remember { mutableStateOf("") }
     var amountText by remember { mutableStateOf("") }
 
-    // Dynamically filter categories based on active tab
     val dynamicCategories = remember(categories, targetKind) {
         categories.filter { it.kind == targetKind }
     }
 
     var selectedCategory by remember { mutableStateOf<Category?>(null) }
-    var expandedDropdown by remember { mutableStateOf(false) }
-
-    // Dynamic new category inline creation
     var showNewCategoryInput by remember { mutableStateOf(false) }
     var newCategoryName by remember { mutableStateOf("") }
 
-    // Auto-update selected category when switching tabs
     LaunchedEffect(targetKind, dynamicCategories) {
         if (selectedCategory?.kind != targetKind) {
             selectedCategory = dynamicCategories.firstOrNull()
         }
     }
 
-    val tabColor by animateColorAsState(
-        targetValue = if (selectedTabIndex == 0) ExpenseRed else IncomeGreen,
-        label = "tabColor"
+    val reducedMotion = rememberReducedMotion()
+    val activeColor by animateColorAsState(
+        targetValue = if (selectedTabIndex == 0) {
+            MaterialTheme.colorScheme.error
+        } else {
+            MaterialTheme.colorScheme.secondary
+        },
+        animationSpec = if (reducedMotion) snap() else tween(durationMillis = 150),
+        label = "activeColor"
     )
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(FlatTokens.CardRadius),
+        tonalElevation = 0.dp,
         title = {
             Column {
-                Text(
-                    text = "Add Transaction",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Add transaction",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(FlatTokens.TouchTargetMin)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(FlatTokens.ControlRadius))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant,
+                                    RoundedCornerShape(FlatTokens.ControlRadius)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close dialog",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Modern 2-Tab Selector: Expense vs Income
-                TabRow(
-                    selectedTabIndex = selectedTabIndex,
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    indicator = { tabPositions ->
-                        TabRowDefaults.SecondaryIndicator(
-                            modifier = Modifier.tabIndicatorOffset(tabPositions[selectedTabIndex]),
-                            color = tabColor,
-                            height = 3.dp
-                        )
+                FlatSegmentedControl(
+                    options = listOf(TransactionType.EXPENSE, TransactionType.INCOME),
+                    selectedOption = currentType,
+                    onOptionSelected = { type ->
+                        selectedTabIndex = if (type == TransactionType.EXPENSE) 0 else 1
+                        showNewCategoryInput = false
                     },
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                ) {
-                    Tab(
-                        selected = selectedTabIndex == 0,
-                        onClick = {
-                            selectedTabIndex = 0
-                            showNewCategoryInput = false
-                        },
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "💸 Expense",
-                                    fontWeight = if (selectedTabIndex == 0) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (selectedTabIndex == 0) ExpenseRed else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                    labelProvider = { type ->
+                        if (type == TransactionType.EXPENSE) "Expense" else "Income"
+                    },
+                    activeColorProvider = { type ->
+                        if (type == TransactionType.EXPENSE) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.secondary
                         }
-                    )
-                    Tab(
-                        selected = selectedTabIndex == 1,
-                        onClick = {
-                            selectedTabIndex = 1
-                            showNewCategoryInput = false
-                        },
-                        text = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = "💰 Income",
-                                    fontWeight = if (selectedTabIndex == 1) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (selectedTabIndex == 1) IncomeGreen else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                    },
+                    activeTextColorProvider = { type ->
+                        if (type == TransactionType.EXPENSE) {
+                            MaterialTheme.colorScheme.onError
+                        } else {
+                            MaterialTheme.colorScheme.onSecondary
                         }
-                    )
-                }
+                    }
+                )
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                // Title / Description
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = {
-                        Text(if (selectedTabIndex == 0) "Merchant / Title" else "Source / Title")
-                    },
-                    placeholder = {
-                        Text(if (selectedTabIndex == 0) "e.g. Swiggy, Groceries, Amazon" else "e.g. Salary, Client Payout, Dividend")
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                // Amount
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = { input ->
@@ -175,129 +174,184 @@ fun AddEditTransactionDialog(
                             amountText = input
                         }
                     },
-                    label = { Text("Amount (₹)") },
+                    label = { Text("Amount") },
                     placeholder = { Text("0.00") },
                     leadingIcon = {
                         Text(
                             text = "₹",
                             fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = tabColor,
+                            fontWeight = FontWeight.Medium,
+                            color = activeColor,
                             modifier = Modifier.padding(start = 12.dp)
                         )
                     },
                     singleLine = true,
+                    shape = RoundedCornerShape(FlatTokens.ControlRadius),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = tabColor,
-                        focusedLabelColor = tabColor
+                        focusedBorderColor = activeColor,
+                        focusedLabelColor = activeColor
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // Dynamic Category Dropdown
-                ExposedDropdownMenuBox(
-                    expanded = expandedDropdown,
-                    onExpandedChange = { expandedDropdown = !expandedDropdown }
-                ) {
-                    OutlinedTextField(
-                        value = selectedCategory?.name ?: "Select Category",
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Category (${if (selectedTabIndex == 0) "Expense" else "Income"})") },
-                        leadingIcon = {
-                            selectedCategory?.let { cat ->
-                                Box(
-                                    modifier = Modifier
-                                        .size(16.dp)
-                                        .clip(CircleShape)
-                                        .background(runCatching { Color(android.graphics.Color.parseColor(cat.color)) }.getOrDefault(tabColor))
-                                )
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = {
+                        Text(if (selectedTabIndex == 0) "Merchant / Title" else "Source / Title")
+                    },
+                    placeholder = {
+                        Text(
+                            if (selectedTabIndex == 0) {
+                                "Swiggy, Groceries, Amazon"
+                            } else {
+                                "Salary, Client Payout, Dividend"
                             }
-                        },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedDropdown) },
-                        modifier = Modifier
-                            .menuAnchor()
-                            .fillMaxWidth()
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(FlatTokens.ControlRadius),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Choose category",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
 
-                    ExposedDropdownMenu(
-                        expanded = expandedDropdown,
-                        onDismissRequest = { expandedDropdown = false }
-                    ) {
-                        dynamicCategories.forEach { cat ->
-                            DropdownMenuItem(
-                                text = {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(12.dp)
-                                                .clip(CircleShape)
-                                                .background(runCatching { Color(android.graphics.Color.parseColor(cat.color)) }.getOrDefault(Color.Gray))
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(cat.name)
-                                    }
-                                },
-                                onClick = {
-                                    selectedCategory = cat
-                                    expandedDropdown = false
-                                }
-                            )
-                        }
-
-                        // Dynamic Category addition option
-                        if (onCreateCategory != null) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = "+ New ${if (selectedTabIndex == 0) "Expense" else "Income"} Category",
-                                        color = tabColor,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                },
-                                onClick = {
-                                    expandedDropdown = false
-                                    showNewCategoryInput = true
-                                }
-                            )
-                        }
-                    }
-                }
-
-                // Inline custom category creation if triggered
-                if (showNewCategoryInput && onCreateCategory != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        OutlinedTextField(
-                            value = newCategoryName,
-                            onValueChange = { newCategoryName = it },
-                            label = { Text("New Category Name") },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Button(
-                            onClick = {
-                                if (newCategoryName.isNotBlank()) {
-                                    val newId = onCreateCategory(newCategoryName, targetKind)
-                                    selectedCategory = Category(
-                                        id = newId,
-                                        name = newCategoryName.trim(),
-                                        kind = targetKind,
-                                        icon = if (targetKind == CategoryKind.INCOME) "coins" else "tag",
-                                        color = if (targetKind == CategoryKind.INCOME) "#2E7D32" else "#E53935",
-                                        isDefault = false,
-                                        isArchived = false
+                        items(dynamicCategories, key = { it.id }) { cat ->
+                            val isSelected = selectedCategory?.id == cat.id
+                            val glyph = categoryIcon(cat, cat.kind == CategoryKind.INCOME)
+                            Row(
+                                modifier = Modifier
+                                    .heightIn(min = 38.dp)
+                                    .clip(RoundedCornerShape(FlatTokens.ControlRadius))
+                                    .background(
+                                        if (isSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.surface
+                                        }
                                     )
-                                    newCategoryName = ""
-                                    showNewCategoryInput = false
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant
+                                        },
+                                        shape = RoundedCornerShape(FlatTokens.ControlRadius)
+                                    )
+                                    .clickable(role = Role.RadioButton) { selectedCategory = cat }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = glyph,
+                                    contentDescription = null,
+                                    tint = if (isSelected) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = cat.name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                            }
+                        }
+
+                        if (onCreateCategory != null) {
+                            item {
+                                Row(
+                                    modifier = Modifier
+                                        .heightIn(min = 38.dp)
+                                        .clip(RoundedCornerShape(FlatTokens.ControlRadius))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        .border(
+                                            width = 1.dp,
+                                            color = MaterialTheme.colorScheme.outlineVariant,
+                                            shape = RoundedCornerShape(FlatTokens.ControlRadius)
+                                        )
+                                        .clickable(role = Role.Button) { showNewCategoryInput = !showNewCategoryInput }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "New",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
                                 }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = tabColor)
+                            }
+                        }
+                    }
+
+                    if (showNewCategoryInput && onCreateCategory != null) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Add")
+                            OutlinedTextField(
+                                value = newCategoryName,
+                                onValueChange = { newCategoryName = it },
+                                label = { Text("New category name") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(FlatTokens.ControlRadius),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Button(
+                                onClick = {
+                                    if (newCategoryName.isNotBlank()) {
+                                        val newId = onCreateCategory(newCategoryName, targetKind)
+                                        selectedCategory = Category(
+                                            id = newId,
+                                            name = newCategoryName.trim(),
+                                            kind = targetKind,
+                                            icon = if (targetKind == CategoryKind.INCOME) "coins" else "tag",
+                                            color = if (targetKind == CategoryKind.INCOME) "#15803D" else "#DC2626",
+                                            isDefault = false,
+                                            isArchived = false
+                                        )
+                                        newCategoryName = ""
+                                        showNewCategoryInput = false
+                                    }
+                                },
+                                modifier = Modifier.height(FlatTokens.ButtonHeight),
+                                shape = RoundedCornerShape(FlatTokens.ControlRadius),
+                                elevation = flatButtonElevation(),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                )
+                            ) {
+                                Text("Add")
+                            }
                         }
                     }
                 }
@@ -311,16 +365,23 @@ fun AddEditTransactionDialog(
                         ?: if (selectedTabIndex == 0) "cat_food" else "cat_salary"
                     onConfirm(title, amountText, currentType, catId)
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = tabColor),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp),
+                shape = RoundedCornerShape(FlatTokens.ControlRadius),
+                elevation = flatButtonElevation(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
                 enabled = amountText.isNotBlank()
             ) {
-                Text("Save ${if (selectedTabIndex == 0) "Expense" else "Income"}")
+                Text(
+                    text = "Save ${if (selectedTabIndex == 0) "expense" else "income"}",
+                    style = MaterialTheme.typography.labelLarge
+                )
             }
         },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        }
+        dismissButton = null
     )
 }

@@ -1,26 +1,43 @@
 package com.example.expenseauto.ui.screen
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -35,20 +52,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.expenseauto.core.model.Category
 import com.example.expenseauto.core.model.Money
 import com.example.expenseauto.core.model.Transaction
 import com.example.expenseauto.core.model.TransactionType
-import com.example.expenseauto.ui.theme.ExpenseRed
-import com.example.expenseauto.ui.theme.IncomeGreen
+import com.example.expenseauto.ui.component.FlatCard
+import com.example.expenseauto.ui.component.FlatIconTile
+import com.example.expenseauto.ui.component.FlatTokens
+import com.example.expenseauto.ui.component.SmoothMonthlyAnalyticsChart
+import com.example.expenseauto.ui.component.categoryIcon
+import com.example.expenseauto.ui.component.flatButtonElevation
 import com.example.expenseauto.ui.theme.ThemeMode
 import com.example.expenseauto.ui.viewmodel.DashboardUiState
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -56,10 +77,14 @@ import java.util.Locale
 fun DashboardScreen(
     uiState: DashboardUiState,
     onToggleHelpSheet: (Boolean) -> Unit,
+    onToggleBankDialog: (Boolean) -> Unit = {},
+    onToggleBankEnabled: (String, Boolean) -> Unit = { _, _ -> },
+    onAddCustomBank: (String, String?) -> Unit = { _, _ -> },
+    onDeleteTransaction: (String) -> Unit = {},
     onNavigateToPending: () -> Unit,
     onNavigateToNotificationSettings: () -> Unit,
     isNotificationPermissionGranted: Boolean,
-    themeMode: ThemeMode = ThemeMode.DYNAMIC,
+    themeMode: ThemeMode = ThemeMode.LIGHT,
     onThemeModeChange: (ThemeMode) -> Unit = {},
     userName: String = "Roshan",
     onUserNameChange: (String) -> Unit = {},
@@ -67,32 +92,30 @@ fun DashboardScreen(
 ) {
     var showEditNameDialog by remember { mutableStateOf(false) }
     var editNameInput by remember { mutableStateOf(userName) }
+    var recentTxToDelete by remember { mutableStateOf<Transaction?>(null) }
 
     val formattedDate = remember {
-        SimpleDateFormat("EEEE, dd MMMM yyyy", Locale.getDefault()).format(Date())
+        SimpleDateFormat("EEEE, dd MMM yyyy", Locale.getDefault()).format(Date())
     }
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .background(MaterialTheme.colorScheme.background),
+        verticalArrangement = Arrangement.spacedBy(FlatTokens.SectionGap)
     ) {
-        // 1. App Identity, Greeting, User Name, and Date Header
+        // 1. Quiet Warm Paper Header (no colored block)
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 18.dp)
+                        .padding(horizontal = FlatTokens.ScreenHorizontalPadding, vertical = 14.dp)
                 ) {
-                    // App title & dynamic theming toggle
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -102,211 +125,370 @@ fun DashboardScreen(
                             Text(
                                 text = "ExpenseAuto",
                                 style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .border(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outlineVariant,
+                                        RoundedCornerShape(4.dp)
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
                             ) {
                                 Text(
-                                    text = "OFFLINE",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    text = "Offline",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
 
-                        // Cycle theme: Dynamic -> Light -> Dark -> System
-                        IconButton(
-                            onClick = {
-                                val nextMode = when (themeMode) {
-                                    ThemeMode.DYNAMIC -> ThemeMode.LIGHT
-                                    ThemeMode.LIGHT -> ThemeMode.DARK
-                                    ThemeMode.DARK -> ThemeMode.SYSTEM
-                                    ThemeMode.SYSTEM -> ThemeMode.DYNAMIC
-                                }
-                                onThemeModeChange(nextMode)
-                            }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val iconText = when (themeMode) {
-                                ThemeMode.DYNAMIC -> "🎨"
-                                ThemeMode.LIGHT -> "☀️"
-                                ThemeMode.DARK -> "🌙"
-                                ThemeMode.SYSTEM -> "⚙️"
-                            }
-                            Text(iconText, fontSize = 20.sp)
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Greeting and User Name (Clickable to edit name)
-                    val greeting = getGreetingText()
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable {
-                            editNameInput = userName
-                            showEditNameDialog = true
-                        }
-                    ) {
-                        Text(
-                            text = "$greeting, $userName",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("✏️", fontSize = 14.sp)
-                    }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    // Formatted Date
-                    Text(
-                        text = formattedDate,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        // Notification permission banner if not granted
-        if (!isNotificationPermissionGranted) {
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Auto-Capture Disabled",
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onErrorContainer
+                            HeaderIconAction(
+                                icon = Icons.Default.AccountBalance,
+                                contentDescription = "Select Active Banks",
+                                onClick = { onToggleBankDialog(true) }
                             )
-                            Text(
-                                text = "Grant notification listener access to auto-detect bank expenses.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer
+                            HeaderIconAction(
+                                icon = Icons.Default.Info,
+                                contentDescription = "Balance Info",
+                                onClick = { onToggleHelpSheet(true) }
                             )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Button(onClick = onNavigateToNotificationSettings) {
-                            Text("Enable")
-                        }
-                    }
-                }
-            }
-        }
-
-        // Pending review banner
-        if (uiState.pendingCount > 0) {
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.clickable { onNavigateToPending() }
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "${uiState.pendingCount} Transactions Pending Review",
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            HeaderIconAction(
+                                icon = Icons.Default.Palette,
+                                contentDescription = "Switch Color Theme",
+                                onClick = {
+                                    val nextMode = when (themeMode) {
+                                        ThemeMode.LIGHT -> ThemeMode.DARK
+                                        ThemeMode.DARK -> ThemeMode.SYSTEM
+                                        ThemeMode.SYSTEM, ThemeMode.DYNAMIC -> ThemeMode.LIGHT
+                                    }
+                                    onThemeModeChange(nextMode)
+                                }
                             )
-                            Text(
-                                text = "Review detected bank notifications to update your ledger.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                        OutlinedButton(onClick = onNavigateToPending) {
-                            Text("Review")
-                        }
-                    }
-                }
-            }
-        }
-
-        // Recorded Balance Card
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "RECORDED BALANCE",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        TextButton(onClick = { onToggleHelpSheet(true) }) {
-                            Text("What is this?", fontSize = 12.sp)
                         }
                     }
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    Text(
-                        text = Money.formatPaise(uiState.recordedBalancePaise),
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .heightIn(min = 36.dp)
+                                .clip(RoundedCornerShape(FlatTokens.ControlRadius))
+                                .clickable(role = Role.Button) {
+                                    editNameInput = userName
+                                    showEditNameDialog = true
+                                }
+                                .padding(end = 8.dp)
+                        ) {
                             Text(
-                                text = "Income",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = IncomeGreen
+                                text = userName,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
-                            Text(
-                                text = Money.formatPaise(uiState.incomePaise),
-                                fontWeight = FontWeight.Bold,
-                                color = IncomeGreen
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Edit Name",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
                             )
                         }
-                        Column {
+
+                        Text(
+                            text = formattedDate,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            }
+        }
+
+        // 2. Quiet Paper Balance Card (numbers & semantic amounts carry the emphasis)
+        item {
+            Box(modifier = Modifier.padding(horizontal = FlatTokens.ScreenHorizontalPadding)) {
+                FlatCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(FlatTokens.HeroPadding)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                text = "Expenses",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ExpenseRed
+                                text = "Total balance",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            IconButton(
+                                onClick = { onToggleHelpSheet(true) },
+                                modifier = Modifier.size(FlatTokens.TouchTargetMin)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.MoreHoriz,
+                                    contentDescription = "Balance Help",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = Money.formatPaise(uiState.recordedBalancePaise),
+                            style = MaterialTheme.typography.displayLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                FlatIconTile(
+                                    icon = Icons.AutoMirrored.Filled.TrendingDown,
+                                    contentDescription = "Income",
+                                    size = 36.dp,
+                                    iconSize = 18.dp
+                                )
+                                Column {
+                                    Text(
+                                        text = "Income",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = Money.formatPaise(uiState.incomePaise),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                FlatIconTile(
+                                    icon = Icons.AutoMirrored.Filled.TrendingUp,
+                                    contentDescription = "Expenses",
+                                    size = 36.dp,
+                                    iconSize = 18.dp
+                                )
+                                Column {
+                                    Text(
+                                        text = "Expenses",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = Money.formatPaise(uiState.expensePaise),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Notification Permission Banner
+        if (!isNotificationPermissionGranted) {
+            item {
+                Box(modifier = Modifier.padding(horizontal = FlatTokens.ScreenHorizontalPadding)) {
+                    FlatCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        borderColor = MaterialTheme.colorScheme.outline
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(FlatTokens.CardPadding),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FlatIconTile(
+                                icon = Icons.Default.NotificationsOff,
+                                contentDescription = "Auto-capture disabled",
+                                iconTint = MaterialTheme.colorScheme.error,
+                                size = FlatTokens.CompactTileSize,
+                                iconSize = 20.dp
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Auto-capture disabled",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = "Grant notification access to detect bank alerts.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Button(
+                                onClick = onNavigateToNotificationSettings,
+                                shape = RoundedCornerShape(FlatTokens.ControlRadius),
+                                elevation = flatButtonElevation(),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                            ) {
+                                Text("Enable", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Pending Review Banner
+        if (uiState.pendingCount > 0) {
+            item {
+                Box(modifier = Modifier.padding(horizontal = FlatTokens.ScreenHorizontalPadding)) {
+                    FlatCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        onClick = onNavigateToPending
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(FlatTokens.CardPadding),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FlatIconTile(
+                                icon = Icons.Default.Inbox,
+                                contentDescription = "Pending Notifications",
+                                backgroundColor = MaterialTheme.colorScheme.primary,
+                                iconTint = MaterialTheme.colorScheme.onPrimary,
+                                size = FlatTokens.CompactTileSize,
+                                iconSize = 20.dp
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "${uiState.pendingCount} pending approval",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                                Text(
+                                    text = "Review detected bank notifications",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            OutlinedButton(
+                                onClick = onNavigateToPending,
+                                shape = RoundedCornerShape(FlatTokens.ControlRadius),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.primary
+                                )
+                            ) {
+                                Text("Review", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Active Bank Filter Card
+        item {
+            Box(modifier = Modifier.padding(horizontal = FlatTokens.ScreenHorizontalPadding)) {
+                FlatCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { onToggleBankDialog(true) }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(FlatTokens.CardPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            FlatIconTile(
+                                icon = Icons.Default.AccountBalance,
+                                contentDescription = "Active Banks",
+                                size = FlatTokens.CompactTileSize,
+                                iconSize = 20.dp
+                            )
+
+                            Spacer(modifier = Modifier.width(12.dp))
+
+                            Column {
+                                val enabledCount = uiState.enabledBankIds.size
+                                val activeNames = com.example.expenseauto.parser.KnownBankRules.ALL_RULES
+                                    .filter { uiState.enabledBankIds.contains(it.id) }
+                                    .joinToString(", ") { it.name }
+                                    .ifBlank { "All Supported Banks" }
+
+                                Text(
+                                    text = "Active bank filter ($enabledCount)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = activeNames,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        TextButton(
+                            onClick = { onToggleBankDialog(true) },
+                            shape = RoundedCornerShape(FlatTokens.ControlRadius)
+                        ) {
                             Text(
-                                text = Money.formatPaise(uiState.expensePaise),
-                                fontWeight = FontWeight.Bold,
-                                color = ExpenseRed
+                                text = "Select",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
@@ -314,51 +496,93 @@ fun DashboardScreen(
             }
         }
 
-        // Recent Transactions Section Header
+        // 6. Monthly Analytics Chart
         item {
-            Text(
-                text = "Recent Approved Transactions",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
+            Box(modifier = Modifier.padding(horizontal = FlatTokens.ScreenHorizontalPadding)) {
+                SmoothMonthlyAnalyticsChart(transactions = uiState.allTransactions)
+            }
         }
 
-        if (uiState.recentTransactions.isEmpty()) {
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "No approved transactions yet.",
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                }
-            }
-        } else {
-            items(uiState.recentTransactions) { tx ->
-                TransactionRowItem(
-                    transaction = tx,
-                    category = uiState.categoriesMap[tx.categoryId]
+        // 7. Recent Transactions Section Header
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = FlatTokens.ScreenHorizontalPadding),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Recent transactions",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = "${uiState.recentTransactions.size} items",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
+
+        // 8. Recent Transaction Items
+        if (uiState.recentTransactions.isEmpty()) {
+            item {
+                Box(modifier = Modifier.padding(horizontal = FlatTokens.ScreenHorizontalPadding)) {
+                    FlatCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            FlatIconTile(
+                                icon = Icons.AutoMirrored.Filled.ReceiptLong,
+                                contentDescription = "No transactions",
+                                size = FlatTokens.TileSize,
+                                iconSize = 22.dp
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text(
+                                text = "No transactions yet",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            items(uiState.recentTransactions, key = { it.id }) { tx ->
+                Box(modifier = Modifier.padding(horizontal = FlatTokens.ScreenHorizontalPadding)) {
+                    TransactionRowItem(
+                        transaction = tx,
+                        category = uiState.categoriesMap[tx.categoryId],
+                        onDeleteClick = { recentTxToDelete = tx }
+                    )
+                }
+            }
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(24.dp))
+        }
     }
 
-    // Edit User Name Dialog
     if (showEditNameDialog) {
         AlertDialog(
             onDismissRequest = { showEditNameDialog = false },
-            title = { Text("Edit Display Name") },
+            shape = RoundedCornerShape(FlatTokens.CardRadius),
+            tonalElevation = 0.dp,
+            title = { Text("Edit display name", style = MaterialTheme.typography.titleLarge) },
             text = {
                 OutlinedTextField(
                     value = editNameInput,
                     onValueChange = { editNameInput = it },
-                    label = { Text("Your Name") },
+                    label = { Text("Your name") },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(FlatTokens.ControlRadius)
                 )
             },
             confirmButton = {
@@ -368,114 +592,402 @@ fun DashboardScreen(
                             onUserNameChange(editNameInput.trim())
                         }
                         showEditNameDialog = false
-                    }
+                    },
+                    shape = RoundedCornerShape(FlatTokens.ControlRadius),
+                    elevation = flatButtonElevation(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
                 ) {
                     Text("Save")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showEditNameDialog = false }) {
+                TextButton(
+                    onClick = { showEditNameDialog = false },
+                    shape = RoundedCornerShape(FlatTokens.ControlRadius)
+                ) {
                     Text("Cancel")
                 }
             }
         )
     }
 
-    // Help Dialog explaining Recorded Balance vs Bank Balance
     if (uiState.showBalanceHelpSheet) {
         AlertDialog(
             onDismissRequest = { onToggleHelpSheet(false) },
-            title = { Text("Recorded Balance Explained") },
+            shape = RoundedCornerShape(FlatTokens.CardRadius),
+            tonalElevation = 0.dp,
+            title = { Text("Recorded balance", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text(
-                    "Recorded Balance is computed strictly from approved transactions in ExpenseAuto:\n\n" +
-                            "• Recorded Balance = Opening Balance + Approved Income - Approved Expenses\n\n" +
-                            "• It is NOT a live bank balance sync.\n" +
-                            "• Pending notifications are NOT added to totals until you approve them."
+                    "Recorded balance is calculated strictly from approved transactions in ExpenseAuto:\n\n" +
+                        "• Recorded Balance = Opening Balance + Approved Income - Approved Expenses\n\n" +
+                        "• It is not a live bank balance sync.\n" +
+                        "• Pending notifications are excluded until you approve them.",
+                    style = MaterialTheme.typography.bodyMedium
                 )
             },
             confirmButton = {
-                TextButton(onClick = { onToggleHelpSheet(false) }) {
+                Button(
+                    onClick = { onToggleHelpSheet(false) },
+                    shape = RoundedCornerShape(FlatTokens.ControlRadius),
+                    elevation = flatButtonElevation(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                ) {
                     Text("Got it")
+                }
+            }
+        )
+    }
+
+    if (uiState.showBankSelectorDialog) {
+        BankSelectionDialog(
+            enabledBankIds = uiState.enabledBankIds,
+            customBankRules = uiState.customBankRules,
+            onToggleBankEnabled = onToggleBankEnabled,
+            onAddCustomBank = onAddCustomBank,
+            onDismiss = { onToggleBankDialog(false) }
+        )
+    }
+
+    if (recentTxToDelete != null) {
+        val tx = recentTxToDelete!!
+        AlertDialog(
+            onDismissRequest = { recentTxToDelete = null },
+            shape = RoundedCornerShape(FlatTokens.CardRadius),
+            tonalElevation = 0.dp,
+            title = { Text("Delete transaction", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Text(
+                    "Delete '${tx.title}' (${Money.formatPaise(tx.amountPaise)}) permanently? This removes it from your records and updates your balance.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteTransaction(tx.id)
+                        recentTxToDelete = null
+                    },
+                    shape = RoundedCornerShape(FlatTokens.ControlRadius),
+                    elevation = flatButtonElevation(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { recentTxToDelete = null },
+                    shape = RoundedCornerShape(FlatTokens.ControlRadius)
+                ) {
+                    Text("Cancel")
                 }
             }
         )
     }
 }
 
-private fun getGreetingText(): String {
-    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-    return when (hour) {
-        in 5..11 -> "Good morning"
-        in 12..16 -> "Good afternoon"
-        in 17..21 -> "Good evening"
-        else -> "Good night"
+@Composable
+private fun HeaderIconAction(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(FlatTokens.TouchTargetMin)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(FlatTokens.ControlRadius))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant,
+                    RoundedCornerShape(FlatTokens.ControlRadius)
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
+}
+
+@Composable
+fun BankSelectionDialog(
+    enabledBankIds: Set<String>,
+    customBankRules: List<com.example.expenseauto.parser.BankRule>,
+    onToggleBankEnabled: (String, Boolean) -> Unit,
+    onAddCustomBank: (String, String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var showAddCustomInput by remember { mutableStateOf(false) }
+    var customBankName by remember { mutableStateOf("") }
+    var customSenderPattern by remember { mutableStateOf("") }
+
+    val allRules = remember(customBankRules) {
+        com.example.expenseauto.parser.KnownBankRules.getAllRules(customBankRules)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(FlatTokens.CardRadius),
+        tonalElevation = 0.dp,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FlatIconTile(
+                    icon = Icons.Default.AccountBalance,
+                    contentDescription = null,
+                    size = 36.dp,
+                    iconSize = 18.dp
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Text("Select your banks", style = MaterialTheme.typography.titleLarge)
+            }
+        },
+        text = {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item {
+                    Text(
+                        text = "Choose the banks where you hold accounts. Notifications from unselected banks are filtered out.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+
+                items(allRules, key = { it.id }) { rule ->
+                    val isChecked = enabledBankIds.contains(rule.id)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(FlatTokens.ControlRadius))
+                            .background(
+                                if (isChecked) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                }
+                            )
+                            .border(
+                                1.dp,
+                                if (isChecked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                RoundedCornerShape(FlatTokens.ControlRadius)
+                            )
+                            .clickable(role = Role.Checkbox) { onToggleBankEnabled(rule.id, !isChecked) }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = rule.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Patterns: ${rule.senderPatterns.joinToString(", ")}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Checkbox(
+                            checked = isChecked,
+                            onCheckedChange = { onToggleBankEnabled(rule.id, it) }
+                        )
+                    }
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    if (!showAddCustomInput) {
+                        OutlinedButton(
+                            onClick = { showAddCustomInput = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(FlatTokens.ControlRadius),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        ) {
+                            Text("Add other bank", style = MaterialTheme.typography.labelLarge)
+                        }
+                    } else {
+                        FlatCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Add custom bank",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                OutlinedTextField(
+                                    value = customBankName,
+                                    onValueChange = { customBankName = it },
+                                    label = { Text("Bank name (e.g. Saraswat Bank)") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(FlatTokens.ControlRadius)
+                                )
+                                OutlinedTextField(
+                                    value = customSenderPattern,
+                                    onValueChange = { customSenderPattern = it },
+                                    label = { Text("SMS sender ID (optional)") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(FlatTokens.ControlRadius)
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End
+                                ) {
+                                    TextButton(
+                                        onClick = { showAddCustomInput = false },
+                                        shape = RoundedCornerShape(FlatTokens.ControlRadius)
+                                    ) {
+                                        Text("Cancel")
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Button(
+                                        onClick = {
+                                            if (customBankName.isNotBlank()) {
+                                                onAddCustomBank(
+                                                    customBankName.trim(),
+                                                    customSenderPattern.trim().ifEmpty { null }
+                                                )
+                                                customBankName = ""
+                                                customSenderPattern = ""
+                                                showAddCustomInput = false
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(FlatTokens.ControlRadius),
+                                        elevation = flatButtonElevation(),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    ) {
+                                        Text("Add")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(FlatTokens.ControlRadius),
+                elevation = flatButtonElevation(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            ) {
+                Text("Save")
+            }
+        }
+    )
 }
 
 @Composable
 fun TransactionRowItem(
     transaction: Transaction,
-    category: Category?
+    category: Category?,
+    onDeleteClick: (() -> Unit)? = null
 ) {
-    val formatter = SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault())
+    val formatter = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()) }
     val formattedDate = formatter.format(Date(transaction.occurredAt))
 
-    val amountColor = when (transaction.type) {
-        TransactionType.INCOME -> IncomeGreen
-        TransactionType.EXPENSE -> ExpenseRed
-        else -> MaterialTheme.colorScheme.onSurface
-    }
+    val isIncome = transaction.type == TransactionType.INCOME
+    val amountColor = if (isIncome) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
+    val amountPrefix = if (isIncome) "+ " else "- "
+    val glyph = categoryIcon(category, isIncome)
 
-    val amountPrefix = when (transaction.type) {
-        TransactionType.INCOME -> "+ "
-        TransactionType.EXPENSE -> "- "
-        else -> ""
-    }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp)
-    ) {
+    FlatCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(FlatTokens.CardPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = category?.name?.take(1)?.uppercase() ?: "T",
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            }
+            FlatIconTile(
+                icon = glyph,
+                contentDescription = category?.name ?: if (isIncome) "Income" else "Expense",
+                size = FlatTokens.TileSize,
+                iconSize = 20.dp
+            )
 
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = transaction.title,
-                    fontWeight = FontWeight.SemiBold
+                    text = transaction.title.ifBlank { transaction.merchant ?: "Transaction" },
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "${category?.name ?: "General"} • $formattedDate",
+                    text = "${category?.name ?: "General"} · $formattedDate",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
+            Spacer(modifier = Modifier.width(8.dp))
+
             Text(
                 text = "$amountPrefix${Money.formatPaise(transaction.amountPaise)}",
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
                 color = amountColor
             )
+
+            if (onDeleteClick != null) {
+                Spacer(modifier = Modifier.width(4.dp))
+                IconButton(
+                    onClick = onDeleteClick,
+                    modifier = Modifier.size(FlatTokens.TouchTargetMin)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "Delete transaction",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
         }
     }
 }
