@@ -23,6 +23,9 @@ class ExpenseApplication : Application() {
             container.categoryRepository.seedDefaultCategoriesIfNeeded()
             container.accountRepository.seedDefaultAccountIfNeeded()
 
+            // Purge any zero-amount promo items
+            container.pendingTransactionRepository.purgeZeroAmountPendingItems()
+
             // Reconcile events interrupted by process kill or reboot (FT-403)
             val pendingRawIds = container.pendingTransactionRepository.getUnprocessedRawEventIds()
             for (id in pendingRawIds) {

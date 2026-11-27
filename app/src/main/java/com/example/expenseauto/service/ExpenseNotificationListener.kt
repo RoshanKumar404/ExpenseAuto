@@ -4,7 +4,6 @@ import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -35,17 +34,22 @@ class ExpenseNotificationListener : NotificationListenerService() {
         val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
             ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
 
-        val rawText = text
-        if (rawText.isNullOrEmpty()) return
+        if (text.isNullOrEmpty()) return
 
         val app = applicationContext as? ExpenseApplication ?: return
+        val activeBankIds = app.container.accountRepository.getEnabledBankIdsSync()
+        val customRules = app.container.accountRepository.getCustomBankRulesSync()
+
+        // Package allow-list & noise filter (FT-402): Filter by user's active bank selection & custom banks
+        if (!com.example.expenseauto.parser.KnownBankRules.isAllowedSource(packageName, title, text, activeBankIds, customRules)) return
+
         val repo = app.container.pendingTransactionRepository
 
         serviceScope.launch {
             val rawId = repo.saveRawNotification(
                 packageName = packageName,
                 title = title,
-                text = rawText,
+                text = text,
                 timestampMillis = sbn.postTime
             )
             if (rawId != null) {
@@ -56,9 +60,7 @@ class ExpenseNotificationListener : NotificationListenerService() {
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            requestRebind(ComponentName(this, ExpenseNotificationListener::class.java))
-        }
+        requestRebind(ComponentName(this, ExpenseNotificationListener::class.java))
     }
 
     companion object {
@@ -77,6 +79,4 @@ class ExpenseNotificationListener : NotificationListenerService() {
             }
         }
     }
-
-    private fun String?.isNull_or_blank(): Boolean = this == null || this.isBlank()
 }

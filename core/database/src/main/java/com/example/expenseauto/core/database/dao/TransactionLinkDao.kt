@@ -45,4 +45,7 @@ interface TransactionLinkDao {
 
     @Query("DELETE FROM transaction_links WHERE related_id = :relatedId")
     suspend fun deleteByRelatedId(relatedId: String): Int
+
+    @Query("DELETE FROM transaction_links WHERE original_id = :id OR related_id = :id")
+    suspend fun deleteLinksForTransaction(id: String): Int
 }

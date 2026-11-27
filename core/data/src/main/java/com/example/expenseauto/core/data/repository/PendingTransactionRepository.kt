@@ -49,6 +49,8 @@ interface PendingTransactionRepository {
 
     suspend fun rejectPendingTransaction(pendingId: String): AppResult<Unit>
 
+    suspend fun purgeZeroAmountPendingItems(): Int
+
     suspend fun getLinkCandidates(pendingId: String): List<Transaction>
 
     suspend fun saveRawNotification(
@@ -76,6 +78,7 @@ class PendingTransactionRepositoryImpl(
     private val transactionLinkDao: TransactionLinkDao,
     private val rawEventDao: RawEventDao,
     private val reminderStateRepository: ReminderStateRepository,
+    private val accountRepository: AccountRepository? = null,
     private val timeProvider: TimeProvider = SystemTimeProvider()
 ) : PendingTransactionRepository {
 
@@ -258,6 +261,14 @@ class PendingTransactionRepositoryImpl(
         return AppResult.Success(Unit)
     }
 
+    override suspend fun purgeZeroAmountPendingItems(): Int {
+        val count = pendingTransactionDao.deleteZeroAmountPending()
+        if (count > 0) {
+            reminderStateRepository.checkAndUpdateReminderState()
+        }
+        return count
+    }
+
     override suspend fun getLinkCandidates(pendingId: String): List<Transaction> {
         val pendingEntity = pendingTransactionDao.getById(pendingId) ?: return emptyList()
         if (pendingEntity.eventType != EventType.REFUND && pendingEntity.eventType != EventType.REVERSAL) {
@@ -333,9 +344,9 @@ class PendingTransactionRepositoryImpl(
         text: String,
         timestampMillis: Long
     ): String? {
-        val contentHash = computeHash("$packageName|${title.orEmpty()}|$text|${timestampMillis / 10000}")
+        val contentHash = computeHash("$packageName|${title.orEmpty()}|$text")
         val existing = rawEventDao.getByContentHash(contentHash)
-        if (existing != null) {
+        if (existing != null && kotlin.math.abs(timestampMillis - existing.postTime) <= 120_000L) {
             return if (existing.status != RawEventStatus.DONE) existing.id else null
         }
 
@@ -368,7 +379,16 @@ class PendingTransactionRepositoryImpl(
         rawEventDao.updateStatusAndIncrementAttempt(rawEventId, RawEventStatus.PROCESSING)
 
         return try {
-            val parsed = ParserEngine.parse(rawEvent.packageName, null, rawEvent.textEncrypted, rawEvent.postTime)
+            val activeBankIds = accountRepository?.getEnabledBankIdsSync()
+            val customRules = accountRepository?.getCustomBankRulesSync() ?: emptyList()
+            val parsed = ParserEngine.parse(
+                rawEvent.packageName,
+                null,
+                rawEvent.textEncrypted,
+                rawEvent.postTime,
+                activeBankIds,
+                customRules
+            )
 
             // FAILED handling: auto-drop pending debit matching refId or 5-min candidate per FT-603 / FT-502
             if (parsed.type == EventType.FAILED) {
@@ -410,8 +430,8 @@ class PendingTransactionRepositoryImpl(
                 return AppResult.Success(null)
             }
 
-            // BALANCE_ALERT and UNKNOWN do NOT create financial records per FR-2
-            if (parsed.type == EventType.BALANCE_ALERT || parsed.type == EventType.UNKNOWN) {
+            // BALANCE_ALERT, UNKNOWN, or ZERO-AMOUNT events do NOT create financial records per FR-2
+            if (parsed.type == EventType.BALANCE_ALERT || parsed.type == EventType.UNKNOWN || parsed.amountPaise <= 0L) {
                 rawEventDao.updateStatusAndIncrementAttempt(rawEventId, RawEventStatus.DONE)
                 return AppResult.Success(null)
             }
@@ -476,6 +496,21 @@ class PendingTransactionRepositoryImpl(
             }
 
             val isTransfer = parsed.type == EventType.OWN_TRANSFER
+
+            // Smart Auto-Categorization (FT-705):
+            // 1. Check user's learned merchant preferences from past approved transactions
+            // 2. Fall back to on-device keyword dictionary in SmartCategorizer
+            val parsedMerchant = parsed.merchant
+            val learnedCat = if (!parsedMerchant.isNullOrBlank()) {
+                transactionDao.getLearnedCategoryForMerchant(parsedMerchant)
+            } else null
+
+            val suggestedCategory = learnedCat ?: com.example.expenseauto.parser.SmartCategorizer.suggestCategory(
+                merchant = parsedMerchant,
+                rawText = rawEvent.textEncrypted,
+                eventType = parsed.type
+            )
+
             val pendingEntity = PendingTransactionEntity(
                 id = pendingId,
                 fingerprint = fingerprint,
@@ -486,7 +521,7 @@ class PendingTransactionRepositoryImpl(
                 merchant = parsed.merchant,
                 accountHint = parsed.accountHint,
                 occurredAt = parsed.occurredAt,
-                categoryId = null,
+                categoryId = suggestedCategory,
                 confidence = parsed.confidence,
                 needsReview = parsed.confidence < 0.85f || isPossibleDuplicate || isTransfer,
                 status = PendingStatus.PENDING,

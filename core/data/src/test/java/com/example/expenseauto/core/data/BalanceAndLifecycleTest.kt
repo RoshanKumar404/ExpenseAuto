@@ -448,6 +448,12 @@ class TestPendingTransactionDao : PendingTransactionDao {
     override fun countPending(): Flow<Int> = flowOf(pendingList.values.count { it.status == PendingStatus.PENDING })
     override suspend fun countPendingSync(): Int = pendingList.values.count { it.status == PendingStatus.PENDING }
 
+    override suspend fun deleteZeroAmountPending(): Int {
+        val count = pendingList.values.count { it.amountPaise <= 0 }
+        pendingList.entries.removeIf { it.value.amountPaise <= 0 }
+        return count
+    }
+
     override suspend fun updateStatusAtomic(id: String, fromStatus: PendingStatus, toStatus: PendingStatus): Int {
         val item = pendingList[id] ?: return 0
         if (item.status != fromStatus) return 0
@@ -456,7 +462,7 @@ class TestPendingTransactionDao : PendingTransactionDao {
     }
 }
 
-class TestTransactionDao(private val linkDao: TestTransactionLinkDao) : TransactionDao {
+ class TestTransactionDao(private val linkDao: TestTransactionLinkDao) : TransactionDao {
     val transactions = mutableMapOf<String, TransactionEntity>()
 
     fun clear() {
@@ -492,6 +498,11 @@ class TestTransactionDao(private val linkDao: TestTransactionLinkDao) : Transact
         val tx = transactions[id] ?: return 0
         transactions[id] = tx.copy(deletedAt = deletedAt)
         return 1
+    }
+
+    override suspend fun deleteHard(id: String): Int {
+        val removed = transactions.remove(id)
+        return if (removed != null) 1 else 0
     }
 
     override fun observeSumByType(type: TransactionType, startMillis: Long, endMillis: Long): Flow<Long> =
@@ -541,6 +552,16 @@ class TestTransactionDao(private val linkDao: TestTransactionLinkDao) : Transact
             it.type == TransactionType.EXPENSE && it.occurredAt in minOccurredAt..maxOccurredAt && it.deletedAt == null
         }.sortedByDescending { it.occurredAt }
     }
+
+    override suspend fun getLearnedCategoryForMerchant(merchant: String): String? {
+        val matches = transactions.values.filter {
+            it.deletedAt == null && (
+                it.merchant?.equals(merchant, ignoreCase = true) == true ||
+                it.title.equals(merchant, ignoreCase = true)
+            )
+        }
+        return matches.groupBy { it.categoryId }.maxByOrNull { it.value.size }?.key
+    }
 }
 
 class TestTransactionLinkDao : TransactionLinkDao {
@@ -581,6 +602,12 @@ class TestTransactionLinkDao : TransactionLinkDao {
     override suspend fun deleteByRelatedId(relatedId: String): Int {
         val removed = links.removeIf { it.relatedId == relatedId }
         return if (removed) 1 else 0
+    }
+
+    override suspend fun deleteLinksForTransaction(id: String): Int {
+        val count = links.count { it.originalId == id || it.relatedId == id }
+        links.removeAll { it.originalId == id || it.relatedId == id }
+        return count
     }
 }
 

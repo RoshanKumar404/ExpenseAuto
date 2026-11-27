@@ -17,6 +17,7 @@ import com.example.expenseauto.core.model.PendingStatus
 import com.example.expenseauto.core.model.RawEventStatus
 import com.example.expenseauto.core.model.ReminderState
 import com.example.expenseauto.core.model.ReminderStateRecord
+import com.example.expenseauto.core.model.TransactionSource
 import com.example.expenseauto.core.model.TransactionType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -131,6 +132,54 @@ class DurableInboxTest {
         assertEquals(1, unprocessed.size)
         assertEquals(rawId2, unprocessed.first())
     }
+
+    @Test
+    fun `processRawEvent auto-categorizes known merchant using smart categorizer`() = runTest {
+        val now = 1715000000000L
+        val text = "Rs. 450.00 debited from a/c **4321 on 15-May-24 to Swiggy. UPI/499988776655. Avl Bal Rs 5000"
+
+        val rawId = repository.saveRawNotification("com.snapwork.hdfc", "HDFC", text, now)!!
+        val result = repository.processRawEvent(rawId)
+
+        assertTrue(result is AppResult.Success)
+        val pendingId = (result as AppResult.Success).data
+        assertNotNull(pendingId)
+
+        val pending = fakePendingTransactionDao.getById(pendingId!!)
+        assertEquals("cat_food", pending?.categoryId)
+    }
+
+    @Test
+    fun `processRawEvent prioritizes user learned category over default keyword matching`() = runTest {
+        val now = 1715000000000L
+        // User previously categorized "Swiggy" as "cat_custom_parties"
+        fakeTransactionDao.insert(
+            TransactionEntity(
+                id = "tx-prev-1",
+                amountPaise = 120000L,
+                type = TransactionType.EXPENSE,
+                categoryId = "cat_custom_parties",
+                title = "Swiggy Office Party",
+                merchant = "Swiggy",
+                occurredAt = now - 100000L,
+                zoneId = "UTC",
+                accountId = "primary_account",
+                source = TransactionSource.MANUAL,
+                fromPendingId = null
+            )
+        )
+
+        val text = "Rs. 450.00 debited from a/c **4321 on 15-May-24 to Swiggy. UPI/499988776655. Avl Bal Rs 5000"
+        val rawId = repository.saveRawNotification("com.snapwork.hdfc", "HDFC", text, now)!!
+        val result = repository.processRawEvent(rawId)
+
+        assertTrue(result is AppResult.Success)
+        val pendingId = (result as AppResult.Success).data
+        assertNotNull(pendingId)
+
+        val pending = fakePendingTransactionDao.getById(pendingId!!)
+        assertEquals("cat_custom_parties", pending?.categoryId)
+    }
 }
 
 // In-Memory Fake DAOs for fast deterministic unit testing
@@ -210,6 +259,12 @@ class FakePendingTransactionDao : PendingTransactionDao {
     override suspend fun getPendingSync(): List<PendingTransactionEntity> =
         pendingList.values.filter { it.status == PendingStatus.PENDING }
 
+    override suspend fun deleteZeroAmountPending(): Int {
+        val count = pendingList.values.count { it.amountPaise <= 0 }
+        pendingList.entries.removeIf { it.value.amountPaise <= 0 }
+        return count
+    }
+
     override fun countPending(): Flow<Int> =
         flowOf(pendingList.values.count { it.status == PendingStatus.PENDING })
 
@@ -258,6 +313,11 @@ class FakeTransactionDao : TransactionDao {
         return 1
     }
 
+    override suspend fun deleteHard(id: String): Int {
+        val removed = transactions.remove(id)
+        return if (removed != null) 1 else 0
+    }
+
     override fun observeSumByType(type: TransactionType, startMillis: Long, endMillis: Long): Flow<Long> =
         flowOf(transactions.values.filter { it.type == type && it.occurredAt in startMillis..endMillis && it.deletedAt == null }.sumOf { it.amountPaise })
 
@@ -297,6 +357,16 @@ class FakeTransactionDao : TransactionDao {
             it.type == TransactionType.EXPENSE && it.occurredAt in minOccurredAt..maxOccurredAt && it.deletedAt == null
         }.sortedByDescending { it.occurredAt }
     }
+
+    override suspend fun getLearnedCategoryForMerchant(merchant: String): String? {
+        val matches = transactions.values.filter {
+            it.deletedAt == null && (
+                it.merchant?.equals(merchant, ignoreCase = true) == true ||
+                it.title.equals(merchant, ignoreCase = true)
+            )
+        }
+        return matches.groupBy { it.categoryId }.maxByOrNull { it.value.size }?.key
+    }
 }
 
 class FakeTransactionLinkDao : TransactionLinkDao {
@@ -333,6 +403,12 @@ class FakeTransactionLinkDao : TransactionLinkDao {
     override suspend fun deleteByRelatedId(relatedId: String): Int {
         val removed = links.removeIf { it.relatedId == relatedId }
         return if (removed) 1 else 0
+    }
+
+    override suspend fun deleteLinksForTransaction(id: String): Int {
+        val count = links.count { it.originalId == id || it.relatedId == id }
+        links.removeAll { it.originalId == id || it.relatedId == id }
+        return count
     }
 }
 

@@ -26,6 +26,7 @@ interface TransactionRepository {
     suspend fun addTransaction(transaction: Transaction): String
     suspend fun updateTransaction(transaction: Transaction)
     suspend fun softDeleteTransaction(id: String)
+    suspend fun deleteTransactionCompletely(id: String)
 
     fun observeRecordedBalance(startMillis: Long, endMillis: Long): Flow<Long>
     fun observeIncomeTotal(startMillis: Long, endMillis: Long): Flow<Long>
@@ -71,6 +72,11 @@ class TransactionRepositoryImpl(
 
     override suspend fun softDeleteTransaction(id: String) {
         transactionDao.softDelete(id, timeProvider.nowMillis())
+    }
+
+    override suspend fun deleteTransactionCompletely(id: String) {
+        transactionLinkDao.deleteLinksForTransaction(id)
+        transactionDao.deleteHard(id)
     }
 
     override fun observePeriodSummary(startMillis: Long, endMillis: Long): Flow<PeriodSummary> {

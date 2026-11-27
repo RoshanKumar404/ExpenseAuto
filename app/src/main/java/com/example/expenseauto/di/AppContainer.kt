@@ -40,7 +40,7 @@ class DefaultAppContainer(private val context: Context) : AppContainer {
     }
 
     override val accountRepository: AccountRepository by lazy {
-        AccountRepositoryImpl(database.accountDao())
+        AccountRepositoryImpl(database.accountDao(), context)
     }
 
     override val transactionRepository: TransactionRepository by lazy {
@@ -65,7 +65,8 @@ class DefaultAppContainer(private val context: Context) : AppContainer {
             transactionDao = database.transactionDao(),
             transactionLinkDao = database.transactionLinkDao(),
             rawEventDao = database.rawEventDao(),
-            reminderStateRepository = reminderStateRepository
+            reminderStateRepository = reminderStateRepository,
+            accountRepository = accountRepository
         )
     }
 }
