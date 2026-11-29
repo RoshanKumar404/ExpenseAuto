@@ -20,20 +20,155 @@
     });
   }
 
-  // 2. Interactive app screen preview tabs
+  // 2. Interactive Hero Phone Screenshot Switcher
+  var HERO_VIEWS = {
+    cards: {
+      src: "./media/screen-home-cards.jpeg",
+      alt: "ExpenseAuto Home screen showing separate Bank & debit card and Credit card balances",
+      caption: "Home: Bank & Debit card on top, Credit Card below, both synced from SMS."
+    },
+    charts: {
+      src: "./media/screen-analytics-charts.jpeg",
+      alt: "Monthly Bank & debit trend chart and Credit card expenses & repayments chart",
+      caption: "Monthly Graphs: Separate charts for Bank cashflow and Credit Card spend."
+    },
+    history: {
+      src: "./media/screen-transaction-details.jpeg",
+      alt: "Transaction details modal showing Account, Type, Payment mode UPI, and Reported balance",
+      caption: "Tap any row in History to see its payment mode, balance, and time zone."
+    }
+  };
+
   var tabButtons = document.querySelectorAll("[data-preview]");
-  var screens = document.querySelectorAll(".mock-screen");
+  var heroScreenImg = document.getElementById("hero-screen-img");
+  var heroScreenCaption = document.getElementById("hero-screen-caption");
 
   tabButtons.forEach(function (btn) {
     btn.addEventListener("click", function () {
       var target = btn.getAttribute("data-preview");
+      var view = HERO_VIEWS[target];
+      if (!view) return;
       tabButtons.forEach(function (item) {
         item.setAttribute("aria-selected", String(item === btn));
       });
-      screens.forEach(function (panel) {
-        panel.classList.toggle("is-active", panel.id === "preview-" + target);
-      });
+      if (heroScreenImg) {
+        heroScreenImg.src = view.src;
+        heroScreenImg.alt = view.alt;
+      }
+      if (heroScreenCaption) {
+        heroScreenCaption.textContent = view.caption;
+      }
     });
+  });
+
+  // 2b. Accessible Screenshot Gallery Lightbox
+  var GALLERY_ITEMS = [
+    {
+      src: "./media/screen-home-cards.jpeg",
+      title: "Home Screen",
+      caption: "Bank balance (A/c 746) synced from SMS on top, Credit Card (6009) due and Avl limit below."
+    },
+    {
+      src: "./media/screen-analytics-charts.jpeg",
+      title: "Monthly Graphs",
+      caption: "Two separate November 2026 daily trend graphs for Bank cashflow and Credit Card spend."
+    },
+    {
+      src: "./media/screen-history-tags.jpeg",
+      title: "History & Badges",
+      caption: "Filter All accounts, Bank / Debit, or Credit Card with an account badge on every row."
+    },
+    {
+      src: "./media/screen-transaction-details.jpeg",
+      title: "Transaction Details",
+      caption: "Tap any row in History to see Account, Direction, Payment mode (UPI), Balance & Time zone."
+    },
+    {
+      src: "./media/screen-bank-filter.jpeg",
+      title: "Bank Filter",
+      caption: "Choose the banks you actually use (HDFC, SBI, ICICI, Axis, Kotak, PNB, BOB, Canara Bank)."
+    },
+    {
+      src: "./media/screen-categories.jpeg",
+      title: "Categories",
+      caption: "Preloaded categories for Bills, Food, Groceries, Health, Salary & more."
+    },
+    {
+      src: "./media/screen-splash.jpeg",
+      title: "Startup Screen",
+      caption: "Simple offline launch screen before opening your home view."
+    }
+  ];
+
+  var lightbox = document.getElementById("lightbox");
+  var lightboxTitle = document.getElementById("lightbox-title");
+  var lightboxImg = document.getElementById("lightbox-img");
+  var lightboxCaption = document.getElementById("lightbox-caption");
+  var lightboxPrev = document.getElementById("lightbox-prev");
+  var lightboxNext = document.getElementById("lightbox-next");
+  var lightboxClose = document.getElementById("lightbox-close");
+  var galleryTriggers = document.querySelectorAll("[data-gallery-index]");
+  var currentGalleryIndex = 0;
+  var lastFocusedTrigger = null;
+
+  function renderLightbox(idx) {
+    var item = GALLERY_ITEMS[idx];
+    if (!item || !lightboxImg || !lightboxTitle || !lightboxCaption) return;
+    currentGalleryIndex = idx;
+    lightboxTitle.textContent = item.title;
+    lightboxImg.src = item.src;
+    lightboxImg.alt = item.title + " — " + item.caption;
+    lightboxCaption.textContent = item.caption;
+  }
+
+  function openLightbox(idx, triggerEl) {
+    if (!lightbox) return;
+    lastFocusedTrigger = triggerEl || document.activeElement;
+    renderLightbox(idx);
+    lightbox.classList.add("is-open");
+    lightbox.setAttribute("aria-hidden", "false");
+    if (lightboxClose) lightboxClose.focus();
+  }
+
+  function closeLightbox() {
+    if (!lightbox) return;
+    lightbox.classList.remove("is-open");
+    lightbox.setAttribute("aria-hidden", "true");
+    if (lastFocusedTrigger && typeof lastFocusedTrigger.focus === "function") {
+      lastFocusedTrigger.focus();
+    }
+  }
+
+  galleryTriggers.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var idx = parseInt(btn.getAttribute("data-gallery-index") || "0", 10);
+      openLightbox(idx, btn);
+    });
+  });
+
+  if (lightboxPrev) {
+    lightboxPrev.addEventListener("click", function () {
+      renderLightbox((currentGalleryIndex - 1 + GALLERY_ITEMS.length) % GALLERY_ITEMS.length);
+    });
+  }
+  if (lightboxNext) {
+    lightboxNext.addEventListener("click", function () {
+      renderLightbox((currentGalleryIndex + 1) % GALLERY_ITEMS.length);
+    });
+  }
+  if (lightboxClose) {
+    lightboxClose.addEventListener("click", closeLightbox);
+  }
+  if (lightbox) {
+    lightbox.addEventListener("click", function (event) {
+      if (event.target === lightbox) closeLightbox();
+    });
+  }
+  document.addEventListener("keydown", function (event) {
+    if (!lightbox || !lightbox.classList.contains("is-open")) return;
+    if (event.key === "Escape") closeLightbox();
+    if (event.key === "ArrowLeft") renderLightbox((currentGalleryIndex - 1 + GALLERY_ITEMS.length) % GALLERY_ITEMS.length);
+    if (event.key === "ArrowRight") renderLightbox((currentGalleryIndex + 1) % GALLERY_ITEMS.length);
   });
 
   // 3. Interactive On-Device Load-Balancer Parser Sandbox
