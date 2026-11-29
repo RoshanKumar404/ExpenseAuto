@@ -4,7 +4,9 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.example.expenseauto.core.model.AccountIds
 import com.example.expenseauto.core.model.EventType
+import com.example.expenseauto.core.model.PaymentMode
 import com.example.expenseauto.core.model.PendingStatus
 import com.example.expenseauto.core.model.TransactionType
 
@@ -57,6 +59,15 @@ data class PendingTransactionEntity(
 
     @ColumnInfo(name = "status")
     val status: PendingStatus = PendingStatus.PENDING,
+
+    @ColumnInfo(name = "account_id")
+    val accountId: String = AccountIds.PRIMARY_BANK,
+
+    @ColumnInfo(name = "payment_mode")
+    val paymentMode: PaymentMode = PaymentMode.OTHER,
+
+    @ColumnInfo(name = "reported_balance_paise")
+    val reportedBalancePaise: Long? = null,
 
     @ColumnInfo(name = "evidence_json")
     val evidenceJson: String

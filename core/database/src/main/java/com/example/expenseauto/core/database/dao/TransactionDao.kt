@@ -54,7 +54,7 @@ interface TransactionDao {
             COALESCE(SUM(CASE WHEN t.type = 'ADJUSTMENT' THEN t.amount_paise ELSE 0 END), 0) AS adjustments
         FROM transactions t
         LEFT JOIN transaction_links l ON t.id = l.related_id
-        WHERE t.occurred_at >= :startMillis AND t.occurred_at <= :endMillis AND t.deleted_at IS NULL
+        WHERE t.occurred_at >= :startMillis AND t.occurred_at <= :endMillis AND t.deleted_at IS NULL AND t.account_id != 'credit_card_account'
     """)
     fun observePeriodAggregate(startMillis: Long, endMillis: Long): Flow<TransactionPeriodAggregate>
 
@@ -67,7 +67,7 @@ interface TransactionDao {
             COALESCE(SUM(CASE WHEN t.type = 'ADJUSTMENT' THEN t.amount_paise ELSE 0 END), 0) AS adjustments
         FROM transactions t
         LEFT JOIN transaction_links l ON t.id = l.related_id
-        WHERE t.occurred_at >= :startMillis AND t.occurred_at <= :endMillis AND t.deleted_at IS NULL
+        WHERE t.occurred_at >= :startMillis AND t.occurred_at <= :endMillis AND t.deleted_at IS NULL AND t.account_id != 'credit_card_account'
     """)
     suspend fun getPeriodAggregateSync(startMillis: Long, endMillis: Long): TransactionPeriodAggregate
 
@@ -77,7 +77,7 @@ interface TransactionDao {
             COALESCE(SUM(CASE WHEN t.type = 'EXPENSE' THEN t.amount_paise ELSE 0 END), 0) +
             COALESCE(SUM(CASE WHEN t.type = 'ADJUSTMENT' THEN t.amount_paise ELSE 0 END), 0)
         FROM transactions t
-        WHERE t.occurred_at < :startMillis AND t.deleted_at IS NULL
+        WHERE t.occurred_at < :startMillis AND t.deleted_at IS NULL AND t.account_id != 'credit_card_account'
     """)
     fun observeCumulativeCashflowBefore(startMillis: Long): Flow<Long>
 
@@ -87,7 +87,7 @@ interface TransactionDao {
             COALESCE(SUM(CASE WHEN t.type = 'EXPENSE' THEN t.amount_paise ELSE 0 END), 0) +
             COALESCE(SUM(CASE WHEN t.type = 'ADJUSTMENT' THEN t.amount_paise ELSE 0 END), 0)
         FROM transactions t
-        WHERE t.occurred_at < :startMillis AND t.deleted_at IS NULL
+        WHERE t.occurred_at < :startMillis AND t.deleted_at IS NULL AND t.account_id != 'credit_card_account'
     """)
     suspend fun getCumulativeCashflowBeforeSync(startMillis: Long): Long
 

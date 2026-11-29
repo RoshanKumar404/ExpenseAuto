@@ -28,9 +28,9 @@ interface AccountDao {
     @Query("SELECT * FROM accounts ORDER BY name ASC")
     suspend fun getAllSync(): List<AccountEntity>
 
-    @Query("SELECT COALESCE(SUM(opening_balance_paise), 0) FROM accounts")
+    @Query("SELECT COALESCE(SUM(opening_balance_paise), 0) FROM accounts WHERE id != 'credit_card_account'")
     fun observeTotalOpeningBalance(): Flow<Long>
 
-    @Query("SELECT COALESCE(SUM(opening_balance_paise), 0) FROM accounts")
+    @Query("SELECT COALESCE(SUM(opening_balance_paise), 0) FROM accounts WHERE id != 'credit_card_account'")
     suspend fun getTotalOpeningBalanceSync(): Long
 }
