@@ -1,22 +1,33 @@
 package com.example.expenseauto.ui.component
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Fastfood
 import androidx.compose.material.icons.filled.Receipt
@@ -25,10 +36,15 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,9 +53,18 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.expenseauto.core.model.AccountIds
 import com.example.expenseauto.core.model.Category
+import com.example.expenseauto.core.model.Money
+import com.example.expenseauto.core.model.Transaction
+import com.example.expenseauto.core.model.TransactionSource
+import com.example.expenseauto.core.model.TransactionType
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** Shared spacing and radius tokens on a 4dp grid. */
 object FlatTokens {
@@ -55,6 +80,54 @@ object FlatTokens {
     val TileSize = 44.dp
     val CompactTileSize = 40.dp
     val ButtonHeight = 40.dp
+}
+
+/**
+ * Observes real-time device internet connectivity via [ConnectivityManager].
+ */
+@Composable
+fun rememberIsOnline(): Boolean {
+    val context = LocalContext.current
+    val cm = remember(context) {
+        context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    }
+
+    fun checkConnected(): Boolean {
+        val manager = cm ?: return false
+        val activeNetwork = manager.activeNetwork ?: return false
+        val caps = manager.getNetworkCapabilities(activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
+    var isOnline by remember { mutableStateOf(checkConnected()) }
+
+    DisposableEffect(cm) {
+        if (cm == null) return@DisposableEffect onDispose {}
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                isOnline = checkConnected()
+            }
+
+            override fun onLost(network: Network) {
+                isOnline = checkConnected()
+            }
+
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                isOnline = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            }
+        }
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        runCatching { cm.registerNetworkCallback(request, callback) }
+        onDispose {
+            runCatching { cm.unregisterNetworkCallback(callback) }
+        }
+    }
+
+    return isOnline
 }
 
 /**
@@ -187,7 +260,7 @@ fun <T> FlatSegmentedControl(
                 Text(
                     text = labelProvider(option),
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                     color = textColor,
                     maxLines = 1
                 )
@@ -209,5 +282,145 @@ fun categoryIcon(category: Category?, isIncome: Boolean): ImageVector {
         name.contains("Bill", ignoreCase = true) -> Icons.Default.Receipt
         name.isNotBlank() -> Icons.AutoMirrored.Filled.Label
         else -> Icons.Default.CreditCard
+    }
+}
+
+/**
+ * Shared transaction row used on the dedicated Transaction History screen.
+ */
+@Composable
+fun TransactionRowItem(
+    transaction: Transaction,
+    category: Category?,
+    onClick: (() -> Unit)? = null,
+    onDeleteClick: (() -> Unit)? = null
+) {
+    val formatter = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()) }
+    val formattedDate = formatter.format(Date(transaction.occurredAt))
+
+    val isIncome = transaction.type == TransactionType.INCOME
+    val amountColor = if (isIncome) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
+    val amountPrefix = if (isIncome) "+ " else "- "
+    val isCreditCard = transaction.accountId == AccountIds.CREDIT_CARD
+    val glyph = if (isCreditCard) Icons.Default.CreditCard else categoryIcon(category, isIncome)
+    val accountBadgeLabel = if (isCreditCard) "Credit Card" else "Bank"
+    val directionLabel = when {
+        isCreditCard && transaction.source == TransactionSource.CC_REPAYMENT -> "Repayment"
+        isCreditCard -> "Card Spend"
+        transaction.source == TransactionSource.CC_REPAYMENT -> "CC Bill"
+        isIncome -> "Credit"
+        else -> "Debit"
+    }
+    val modeLabel = transaction.paymentMode.label
+    val balSnippet = transaction.reportedBalancePaise?.let { bal ->
+        if (isCreditCard) "Avl ${Money.formatPaise(bal)}" else "Bal ${Money.formatPaise(bal)}"
+    }
+    val metaLine = listOfNotNull(
+        category?.name ?: "General",
+        directionLabel,
+        modeLabel,
+        balSnippet,
+        formattedDate
+    ).joinToString(" · ")
+
+    FlatCard(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(FlatTokens.CardPadding),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FlatIconTile(
+                icon = glyph,
+                contentDescription = category?.name ?: if (isIncome) "Income" else "Expense",
+                size = FlatTokens.TileSize,
+                iconSize = 20.dp
+            )
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = transaction.title.ifBlank { transaction.merchant ?: "Transaction" },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(
+                                if (isCreditCard) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                }
+                            )
+                            .border(
+                                1.dp,
+                                if (isCreditCard) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                },
+                                RoundedCornerShape(4.dp)
+                            )
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = accountBadgeLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isCreditCard) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = metaLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Text(
+                text = "$amountPrefix${Money.formatPaise(transaction.amountPaise)}",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = amountColor
+            )
+
+            if (onDeleteClick != null) {
+                Spacer(modifier = Modifier.width(4.dp))
+                IconButton(
+                    onClick = onDeleteClick,
+                    modifier = Modifier.size(FlatTokens.TouchTargetMin)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = "Delete transaction",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
     }
 }

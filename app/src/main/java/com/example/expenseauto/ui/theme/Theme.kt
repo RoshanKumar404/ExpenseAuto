@@ -8,80 +8,79 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 enum class ThemeMode {
-    SYSTEM,
-    DYNAMIC,
     LIGHT,
-    DARK
+    DARK,
+    SYSTEM
 }
-
-private val WarmDarkColorScheme = darkColorScheme(
-    primary = MossAccentDark,
-    onPrimary = WarmBgDark,
-    primaryContainer = MossAccentSubtleDark,
-    onPrimaryContainer = WarmTextPrimaryDark,
-    secondary = SemanticIncomeDark,
-    onSecondary = WarmBgDark,
-    secondaryContainer = WarmRaisedDark,
-    onSecondaryContainer = WarmTextPrimaryDark,
-    tertiary = WarmTextSecondaryDark,
-    onTertiary = WarmBgDark,
-    tertiaryContainer = WarmRaisedDark,
-    onTertiaryContainer = WarmTextPrimaryDark,
-    error = SemanticExpenseDark,
-    onError = WarmBgDark,
-    errorContainer = WarmRaisedDark,
-    onErrorContainer = WarmTextPrimaryDark,
-    background = WarmBgDark,
-    onBackground = WarmTextPrimaryDark,
-    surface = WarmSurfaceDark,
-    onSurface = WarmTextPrimaryDark,
-    surfaceVariant = WarmRaisedDark,
-    onSurfaceVariant = WarmTextSecondaryDark,
-    outline = WarmBorderStrongDark,
-    outlineVariant = WarmBorderDark
-)
-
-private val WarmLightColorScheme = lightColorScheme(
-    primary = MossAccentLight,
-    onPrimary = Color.White,
-    primaryContainer = MossAccentSubtleLight,
-    onPrimaryContainer = WarmTextPrimaryLight,
-    secondary = SemanticIncomeLight,
-    onSecondary = Color.White,
-    secondaryContainer = WarmRaisedLight,
-    onSecondaryContainer = WarmTextPrimaryLight,
-    tertiary = WarmTextSecondaryLight,
-    onTertiary = Color.White,
-    tertiaryContainer = WarmRaisedLight,
-    onTertiaryContainer = WarmTextPrimaryLight,
-    error = SemanticExpenseLight,
-    onError = Color.White,
-    errorContainer = WarmRaisedLight,
-    onErrorContainer = WarmTextPrimaryLight,
-    background = WarmBgLight,
-    onBackground = WarmTextPrimaryLight,
-    surface = WarmSurfaceLight,
-    onSurface = WarmTextPrimaryLight,
-    surfaceVariant = WarmRaisedLight,
-    onSurfaceVariant = WarmTextSecondaryLight,
-    outline = WarmBorderStrongLight,
-    outlineVariant = WarmBorderLight
-)
 
 @Composable
 fun ExpenseAutoTheme(
     themeMode: ThemeMode = ThemeMode.LIGHT,
+    accentColor: AppAccentColor = AppAccentColor.MOSS,
     content: @Composable () -> Unit
 ) {
     val isSystemDark = isSystemInDarkTheme()
     val isDark = when (themeMode) {
         ThemeMode.SYSTEM -> isSystemDark
-        ThemeMode.DYNAMIC -> false
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
 
-    val colorScheme = if (isDark) WarmDarkColorScheme else WarmLightColorScheme
+    val colorScheme = if (isDark) {
+        darkColorScheme(
+            primary = accentColor.darkPrimary,
+            onPrimary = WarmBgDark,
+            primaryContainer = accentColor.darkContainer,
+            onPrimaryContainer = WarmTextPrimaryDark,
+            secondary = SemanticIncomeDark,
+            onSecondary = WarmBgDark,
+            secondaryContainer = WarmRaisedDark,
+            onSecondaryContainer = WarmTextPrimaryDark,
+            tertiary = WarmTextSecondaryDark,
+            onTertiary = WarmBgDark,
+            tertiaryContainer = WarmRaisedDark,
+            onTertiaryContainer = WarmTextPrimaryDark,
+            error = SemanticExpenseDark,
+            onError = WarmBgDark,
+            errorContainer = WarmRaisedDark,
+            onErrorContainer = WarmTextPrimaryDark,
+            background = WarmBgDark,
+            onBackground = WarmTextPrimaryDark,
+            surface = WarmSurfaceDark,
+            onSurface = WarmTextPrimaryDark,
+            surfaceVariant = WarmRaisedDark,
+            onSurfaceVariant = WarmTextSecondaryDark,
+            outline = WarmBorderStrongDark,
+            outlineVariant = WarmBorderDark
+        )
+    } else {
+        lightColorScheme(
+            primary = accentColor.lightPrimary,
+            onPrimary = Color.White,
+            primaryContainer = accentColor.lightContainer,
+            onPrimaryContainer = WarmTextPrimaryLight,
+            secondary = SemanticIncomeLight,
+            onSecondary = Color.White,
+            secondaryContainer = WarmRaisedLight,
+            onSecondaryContainer = WarmTextPrimaryLight,
+            tertiary = WarmTextSecondaryLight,
+            onTertiary = Color.White,
+            tertiaryContainer = WarmRaisedLight,
+            onTertiaryContainer = WarmTextPrimaryLight,
+            error = SemanticExpenseLight,
+            onError = Color.White,
+            errorContainer = WarmRaisedLight,
+            onErrorContainer = WarmTextPrimaryLight,
+            background = WarmBgLight,
+            onBackground = WarmTextPrimaryLight,
+            surface = WarmSurfaceLight,
+            onSurface = WarmTextPrimaryLight,
+            surfaceVariant = WarmRaisedLight,
+            onSurfaceVariant = WarmTextSecondaryLight,
+            outline = WarmBorderStrongLight,
+            outlineVariant = WarmBorderLight
+        )
+    }
 
     MaterialTheme(
         colorScheme = colorScheme,

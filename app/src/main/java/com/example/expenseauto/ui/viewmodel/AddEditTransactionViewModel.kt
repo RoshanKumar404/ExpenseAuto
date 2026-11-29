@@ -6,8 +6,11 @@ import androidx.lifecycle.viewModelScope
 import com.example.expenseauto.core.common.SystemTimeProvider
 import com.example.expenseauto.core.common.TimeProvider
 import com.example.expenseauto.core.data.repository.CategoryRepository
+import com.example.expenseauto.core.data.repository.CreditCardRepository
 import com.example.expenseauto.core.data.repository.TransactionRepository
+import com.example.expenseauto.core.model.AccountIds
 import com.example.expenseauto.core.model.Category
+import com.example.expenseauto.core.model.PaymentMode
 import com.example.expenseauto.core.model.Transaction
 import com.example.expenseauto.core.model.TransactionSource
 import com.example.expenseauto.core.model.TransactionType
@@ -27,6 +30,7 @@ data class AddTransactionUiState(
 class AddEditTransactionViewModel(
     private val transactionRepository: TransactionRepository,
     private val categoryRepository: CategoryRepository,
+    private val creditCardRepository: CreditCardRepository? = null,
     private val timeProvider: TimeProvider = SystemTimeProvider()
 ) : ViewModel() {
 
@@ -43,7 +47,9 @@ class AddEditTransactionViewModel(
         amountText: String,
         type: TransactionType,
         categoryId: String,
-        merchant: String? = null
+        merchant: String? = null,
+        accountId: String = AccountIds.PRIMARY_BANK,
+        source: TransactionSource = TransactionSource.MANUAL
     ) {
         val amountDouble = amountText.toDoubleOrNull() ?: return
         if (amountDouble <= 0) return
@@ -59,11 +65,16 @@ class AddEditTransactionViewModel(
                 merchant = merchant,
                 occurredAt = timeProvider.nowMillis(),
                 zoneId = ZoneId.systemDefault().id,
-                accountId = "primary_account",
-                source = TransactionSource.MANUAL,
-                fromPendingId = null
+                accountId = accountId,
+                source = source,
+                fromPendingId = null,
+                paymentMode = if (accountId == AccountIds.CREDIT_CARD) PaymentMode.CREDIT_CARD else PaymentMode.OTHER
             )
-            transactionRepository.addTransaction(transaction)
+            if (accountId == AccountIds.CREDIT_CARD && creditCardRepository != null) {
+                creditCardRepository.addTransaction(transaction)
+            } else {
+                transactionRepository.addTransaction(transaction)
+            }
         }
     }
 
@@ -88,11 +99,12 @@ class AddEditTransactionViewModel(
 
     class Factory(
         private val transactionRepository: TransactionRepository,
-        private val categoryRepository: CategoryRepository
+        private val categoryRepository: CategoryRepository,
+        private val creditCardRepository: CreditCardRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return AddEditTransactionViewModel(transactionRepository, categoryRepository) as T
+            return AddEditTransactionViewModel(transactionRepository, categoryRepository, creditCardRepository) as T
         }
     }
 }

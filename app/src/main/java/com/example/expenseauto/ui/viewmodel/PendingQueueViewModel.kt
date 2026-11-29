@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.expenseauto.core.common.AppResult
 import com.example.expenseauto.core.data.repository.CategoryRepository
+import com.example.expenseauto.core.data.repository.CreditCardRepository
 import com.example.expenseauto.core.data.repository.PendingTransactionRepository
 import com.example.expenseauto.core.model.Category
 import com.example.expenseauto.core.model.PendingTransaction
@@ -25,7 +26,8 @@ data class PendingQueueUiState(
 
 class PendingQueueViewModel(
     private val pendingRepository: PendingTransactionRepository,
-    private val categoryRepository: CategoryRepository
+    private val categoryRepository: CategoryRepository,
+    private val creditCardRepository: CreditCardRepository? = null
 ) : ViewModel() {
 
     private val _isProcessing = MutableStateFlow(false)
@@ -38,7 +40,7 @@ class PendingQueueViewModel(
         _message
     ) { pendingList, categories, isProcessing, msg ->
         PendingQueueUiState(
-            pendingList = pendingList,
+            pendingList = pendingList.distinctBy { it.id },
             categories = categories,
             isProcessing = isProcessing,
             message = msg
@@ -124,11 +126,12 @@ class PendingQueueViewModel(
 
     class Factory(
         private val pendingRepository: PendingTransactionRepository,
-        private val categoryRepository: CategoryRepository
+        private val categoryRepository: CategoryRepository,
+        private val creditCardRepository: CreditCardRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return PendingQueueViewModel(pendingRepository, categoryRepository) as T
+            return PendingQueueViewModel(pendingRepository, categoryRepository, creditCardRepository) as T
         }
     }
 }

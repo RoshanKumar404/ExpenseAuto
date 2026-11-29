@@ -70,6 +70,11 @@ enum class ChartFilter {
     NET
 }
 
+enum class ChartMode {
+    BANK_DEBIT,
+    CREDIT_CARD
+}
+
 data class DailyData(
     val dayOfMonth: Int,
     val dateLabel: String,
@@ -87,8 +92,20 @@ private data class ChartScale(
 @Composable
 fun SmoothMonthlyAnalyticsChart(
     transactions: List<Transaction>,
+    mode: ChartMode = ChartMode.BANK_DEBIT,
     modifier: Modifier = Modifier
 ) {
+    val isCreditCardMode = mode == ChartMode.CREDIT_CARD
+    val trendSubtitle = if (isCreditCardMode) {
+        "Credit card expenses & repayments"
+    } else {
+        "Bank & debit daily trend"
+    }
+    val expenseLabel = if (isCreditCardMode) "Card Spend" else "Expenses"
+    val incomeLabel = if (isCreditCardMode) "Repayments" else "Income"
+    val expenseShortLabel = if (isCreditCardMode) "Spent" else "Exp"
+    val incomeShortLabel = if (isCreditCardMode) "Repaid" else "Inc"
+    val netLabel = if (isCreditCardMode) "Net (Repaid - Spend)" else "Net (Inc - Exp)"
     val maxCal = remember { Calendar.getInstance() }
     val maxYear = maxCal.get(Calendar.YEAR)
     val maxMonth = maxCal.get(Calendar.MONTH)
@@ -172,7 +189,7 @@ fun SmoothMonthlyAnalyticsChart(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Daily trend",
+                            text = trendSubtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -284,7 +301,7 @@ fun SmoothMonthlyAnalyticsChart(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Exp ${Money.formatPaise(totalMonthExpense)}",
+                        text = "$expenseShortLabel ${Money.formatPaise(totalMonthExpense)}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.error
@@ -294,13 +311,13 @@ fun SmoothMonthlyAnalyticsChart(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.TrendingDown,
-                        contentDescription = "Income",
+                        contentDescription = incomeLabel,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Inc ${Money.formatPaise(totalMonthIncome)}",
+                        text = "$incomeShortLabel ${Money.formatPaise(totalMonthIncome)}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.secondary
@@ -317,8 +334,8 @@ fun SmoothMonthlyAnalyticsChart(
                 labelProvider = { filter ->
                     when (filter) {
                         ChartFilter.ALL -> "All"
-                        ChartFilter.EXPENSES -> "Expenses"
-                        ChartFilter.INCOME -> "Income"
+                        ChartFilter.EXPENSES -> expenseLabel
+                        ChartFilter.INCOME -> incomeLabel
                         ChartFilter.NET -> "Net"
                     }
                 },
@@ -347,13 +364,13 @@ fun SmoothMonthlyAnalyticsChart(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (selectedFilter == ChartFilter.ALL || selectedFilter == ChartFilter.EXPENSES) {
-                    ChartLegendItem(label = "Expenses", color = MaterialTheme.colorScheme.error)
+                    ChartLegendItem(label = expenseLabel, color = MaterialTheme.colorScheme.error)
                 }
                 if (selectedFilter == ChartFilter.ALL || selectedFilter == ChartFilter.INCOME) {
-                    ChartLegendItem(label = "Income", color = MaterialTheme.colorScheme.secondary)
+                    ChartLegendItem(label = incomeLabel, color = MaterialTheme.colorScheme.secondary)
                 }
                 if (selectedFilter == ChartFilter.NET) {
-                    ChartLegendItem(label = "Net (Inc - Exp)", color = MaterialTheme.colorScheme.primary)
+                    ChartLegendItem(label = netLabel, color = MaterialTheme.colorScheme.primary)
                 }
             }
 
@@ -383,7 +400,7 @@ fun SmoothMonthlyAnalyticsChart(
                             val netPrefix = if (selectedDayData.netPaise >= 0) "+" else "-"
                             "Net $netPrefix${Money.formatPaise(abs(selectedDayData.netPaise))}"
                         } else {
-                            "Exp ${Money.formatPaise(selectedDayData.expensePaise)} · Inc ${Money.formatPaise(selectedDayData.incomePaise)}"
+                            "$expenseShortLabel ${Money.formatPaise(selectedDayData.expensePaise)} · $incomeShortLabel ${Money.formatPaise(selectedDayData.incomePaise)}"
                         }
                         Text(
                             text = detailText,
