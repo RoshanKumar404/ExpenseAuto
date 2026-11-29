@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ExpenseAuto — Private On-Device Bank &amp; Credit Card Expense Tracker</title>
+  <meta name="description" content="ExpenseAuto reads bank &amp; credit card alerts locally on Android, separates debit and credit ledgers with a load-balancer router, and syncs live balances without cloud servers.">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container nav-bar">
+      <a class="brand" href="#top">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"></path>
+            <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"></path>
+          </svg>
+        </span>
+        <span>ExpenseAuto</span>
+      </a>
+
+      <button
+        id="nav-toggle"
+        class="icon-button"
+        type="button"
+        aria-label="Toggle navigation menu"
+        aria-expanded="false"
+        aria-controls="primary-nav"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <line x1="4" y1="7" x2="20" y2="7"></line>
+          <line x1="4" y1="12" x2="20" y2="12"></line>
+          <line x1="4" y1="17" x2="20" y2="17"></line>
+        </svg>
+      </button>
+
+      <ul id="primary-nav" class="nav-links">
+        <li><a href="#features">Features</a></li>
+        <li><a href="#pipeline">Parser Router</a></li>
+        <li><a href="#security">Security</a></li>
+        <li><a href="#download">Download APK</a></li>
+      </ul>
+    </div>
+  </header>
+
+  <main id="main">
+    <section id="top" class="hero">
+      <div class="blob margin-blob" aria-hidden="true"></div>
+      <div class="container hero-grid">
+        <div>
+          <span class="eyebrow-pill">
+            <span class="sun-dot" aria-hidden="true"></span>
+            100% On-Device · Offline First · Android 8.0+
+          </span>
+          <h1>Financial clarity that stays rooted on your phone.</h1>
+          <p class="hero-lead">
+            ExpenseAuto listens locally to trusted bank and card alerts, splits debit and credit card
+            activity through an on-device load-balancer router, syncs real balances automatically, and
+            never sends a byte to external servers.
+          </p>
+
+          <div class="cta-row">
+            <a class="button" href="./downloads/ExpenseAuto-v1.0-release.apk" download>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              Download APK (v1.0)
+            </a>
+            <a class="button button--outline" href="#pipeline">Try Live Parser</a>
+          </div>
+
+          <div class="meta-strip">
+            <span class="meta-item"><span class="sun-dot" aria-hidden="true"></span> Separate Bank &amp; Credit Card DBs</span>
+            <span class="meta-item"><span class="sun-dot" aria-hidden="true"></span> 73 Security &amp; Unit Tests Passing</span>
+            <span class="meta-item"><span class="sun-dot" aria-hidden="true"></span> Signed Release &amp; Debug APKs</span>
+          </div>
+        </div>
+
+        <div class="device-stage">
+          <div class="blob device-frame-blob" aria-hidden="true"></div>
+          <div class="phone-shell" role="region" aria-label="Interactive ExpenseAuto preview">
+            <div class="phone-topbar">
+              <span class="phone-title">ExpenseAuto</span>
+              <span class="status-badge">
+                <span class="sun-dot" aria-hidden="true"></span>
+                On-Device Sync
+              </span>
+            </div>
+
+            <div class="tab-strip" role="tablist" aria-label="App screen views">
+              <button class="tab-button" type="button" role="tab" aria-selected="true" data-preview="cards">Cards</button>
+              <button class="tab-button" type="button" role="tab" aria-selected="false" data-preview="pending">Pending</button>
+              <button class="tab-button" type="button" role="tab" aria-selected="false" data-preview="history">History</button>
+            </div>
+
+            <div id="preview-cards" class="mock-screen is-active" role="tabpanel">
+              <div class="mock-card">
+                <div class="mock-label">
+                  <span>Bank &amp; debit card</span>
+                  <span class="tag-pill">A/c XXX746</span>
+                </div>
+                <div class="mock-amount">₹1,433.33</div>
+                <div class="mock-sub">Avl bal synced from SMS · UPI mode</div>
+                <div class="mock-row">
+                  <span>Income ₹18,500</span>
+                  <span>Expenses ₹4,220</span>
+                </div>
+              </div>
+
+              <div class="mock-card mock-card--earth">
+                <div class="mock-label">
+                  <span>Credit card</span>
+                  <span class="tag-pill tag-pill--earth">XX6009</span>
+                </div>
+                <div class="mock-amount">₹1,869.00</div>
+                <div class="mock-sub">Avl limit: ₹98,131 · Due date: 05 Dec</div>
+                <div class="mock-row">
+                  <span>Card spend ₹1,869</span>
+                  <span>Repaid ₹0.00</span>
+                </div>
+              </div>
+            </div>
+
+            <div id="preview-pending" class="mock-screen" role="tabpanel">
+              <div class="mock-card">
+                <div class="mock-label">
+                  <strong>Sohan</strong>
+                  <span class="tag-pill">Bank</span>
+                </div>
+                <div class="mock-amount">- ₹20.00</div>
+                <div class="mock-sub">Debit · UPI · Bal ₹1,433.33</div>
+              </div>
+
+              <div class="mock-card mock-card--earth">
+                <div class="mock-label">
+                  <strong>Binamunda</strong>
+                  <span class="tag-pill tag-pill--earth">Credit Card</span>
+                </div>
+                <div class="mock-amount">- ₹20.00</div>
+                <div class="mock-sub">CC Spend · Credit Card · Avl ₹98,131.00</div>
+              </div>
+            </div>
+
+            <div id="preview-history" class="mock-screen" role="tabpanel">
+              <div class="mock-card">
+                <div class="mock-label">
+                  <strong>Transaction Details</strong>
+                  <span class="tag-pill tag-pill--earth">Credit Card</span>
+                </div>
+                <div class="mock-row"><span>Direction</span><strong>Card Repayment</strong></div>
+                <div class="mock-row"><span>Payment mode</span><strong>Credit Card</strong></div>
+                <div class="mock-row"><span>Avl credit limit</span><strong>₹1,00,000.00</strong></div>
+                <div class="mock-row"><span>Source</span><strong>Notification</strong></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="wave" aria-hidden="true"></div>
+
+    <section id="features" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>Separate ledgers, balanced naturally.</h2>
+          <p>
+            Every notification is sorted before it ever touches your numbers, keeping bank accounts
+            and credit cards clean, inspectable, and accurate.
+          </p>
+        </div>
+
+        <div class="grid-3">
+          <article class="card">
+            <div class="icon-tile" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="5" width="20" height="14" rx="3"></rect>
+                <line x1="2" y1="10" x2="22" y2="10"></line>
+              </svg>
+            </div>
+            <h3>Dual Card Dashboard</h3>
+            <p>
+              Bank &amp; Debit tracking stays completely separate from Credit Card spending and
+              bill repayments—no inflated income or mixed balances.
+            </p>
+            <ul class="feature-list">
+              <li>Live SMS bank balance sync (<code>Bal INR</code> / <code>Avl Bal</code>)</li>
+              <li>Credit Card available limit sync (<code>Avl limit</code>)</li>
+              <li>Dedicated daily trend charts for each ledger</li>
+            </ul>
+          </article>
+
+          <article class="card card--earth">
+            <div class="icon-tile icon-tile--earth" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="3"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+              </svg>
+            </div>
+            <h3>Credit Card Repayments</h3>
+            <p>
+              Track billing cycles and settle card bills cleanly with built-in repayment dates and
+              optional bank deduction.
+            </p>
+            <ul class="feature-list">
+              <li>Set monthly due day (1–31) with days-left countdown</li>
+              <li>Pick exact repayment date via calendar picker</li>
+              <li>Log manual card spend &amp; repayments anytime</li>
+            </ul>
+          </article>
+
+          <article class="card card--sky">
+            <div class="icon-tile icon-tile--sky" aria-hidden="true">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+                <line x1="16" y1="13" x2="8" y2="13"></line>
+                <line x1="16" y1="17" x2="8" y2="17"></line>
+              </svg>
+            </div>
+            <h3>Tagged History &amp; Details</h3>
+            <p>
+              Inspect every approved transaction with clear account pills, payment rails, and a
+              full detail modal on tap.
+            </p>
+            <ul class="feature-list">
+              <li>Explicit <strong>Bank</strong> &amp; <strong>Credit Card</strong> tag pills</li>
+              <li>Payment mode badges: UPI, Credit Card, IMPS, NEFT</li>
+              <li>Filter All, Bank/Debit, or Credit Card records</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <div class="wave wave--flipped" aria-hidden="true"></div>
+
+    <section id="pipeline" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>Notification Parser &amp; Load-Balancer Router</h2>
+          <p>
+            When an alert arrives, <code>NotificationRouter</code> acts like a local load balancer—checking
+            trust boundaries, extracting Direction, Payment Mode, and Balance, and dispatching to the right database.
+          </p>
+        </div>
+
+        <div class="pipeline-steps">
+          <div class="card">
+            <span class="step-badge">1</span>
+            <h3>Trust Check</h3>
+            <p>Only system SMS &amp; active bank apps pass; WhatsApp &amp; browsers are blocked.</p>
+          </div>
+          <div class="card card--earth">
+            <span class="step-badge">2</span>
+            <h3>Normalize &amp; Classify</h3>
+            <p>Strips invisible chars, handles <code>1,433,33</code> decimals, drops OTP &amp; promo noise.</p>
+          </div>
+          <div class="card card--sky">
+            <span class="step-badge">3</span>
+            <h3>Load-Balance Route</h3>
+            <p>Credit Card words go to <code>credit_card_auto.db</code>; bank/UPI go to <code>expense_auto.db</code>.</p>
+          </div>
+          <div class="card">
+            <span class="step-badge">4</span>
+            <h3>Review &amp; Calibrate</h3>
+            <p>Queued atomically via WorkManager; approving syncs ledger without double-counting.</p>
+          </div>
+        </div>
+
+        <div class="card sandbox-grid">
+          <div>
+            <h3>Interactive Parser Sandbox</h3>
+            <p>Test how ExpenseAuto extracts Debit/Credit, Payment Mode, and Balance in your browser.</p>
+
+            <div class="chip-row" role="group" aria-label="Sample bank and card SMS notifications">
+              <button class="chip-button" type="button" aria-pressed="true" data-sample="bank-upi">Canara UPI Debit</button>
+              <button class="chip-button" type="button" aria-pressed="false" data-sample="cc-spend">CreditCard Spend</button>
+              <button class="chip-button" type="button" aria-pressed="false" data-sample="cc-repay">CC Repayment</button>
+              <button class="chip-button" type="button" aria-pressed="false" data-sample="otp-guard">OTP Security Test</button>
+            </div>
+
+            <label class="skip-link" for="sms-sample-input">Sample notification text</label>
+            <textarea id="sms-sample-input" class="sms-input" aria-label="Notification message input">Dear customer, Acct XXX746 Dr. INR 20.00 on 16/11/26 to SOHAN: UPI :048359349430; BAL INR 1,433,33</textarea>
+
+            <button id="parse-btn" class="button button--small" type="button">Run Router</button>
+          </div>
+
+          <div class="result-panel" aria-live="polite">
+            <h3>Extracted Route &amp; Fields</h3>
+            <div class="result-grid">
+              <div class="result-cell">
+                <div class="result-key">Target Database</div>
+                <div id="res-route" class="result-val">BANK_DEBIT_DB</div>
+              </div>
+              <div class="result-cell">
+                <div class="result-key">Debit / Credit</div>
+                <div id="res-direction" class="result-val">DEBIT (- ₹20.00)</div>
+              </div>
+              <div class="result-cell">
+                <div class="result-key">Payment Mode</div>
+                <div id="res-mode" class="result-val">UPI</div>
+              </div>
+              <div class="result-cell">
+                <div class="result-key">Extracted Bal / Limit</div>
+                <div id="res-balance" class="result-val">Bal: ₹1,433.33</div>
+              </div>
+              <div class="result-cell">
+                <div class="result-key">Account / Card</div>
+                <div id="res-account" class="result-val">XXX746</div>
+              </div>
+              <div class="result-cell">
+                <div class="result-key">Reference / Merchant</div>
+                <div id="res-merchant" class="result-val">Sohan · 048359349430</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="wave" aria-hidden="true"></div>
+
+    <section id="security" class="section">
+      <div class="container">
+        <div class="section-header">
+          <h2>Hardened against spoofing, replay, and noisy alerts.</h2>
+          <p>
+            Verified by 73 automated unit, vulnerability, repository, and ViewModel tests with zero network telemetry.
+          </p>
+        </div>
+
+        <div class="grid-2">
+          <div class="card card--earth">
+            <h3>Package &amp; Input Defenses</h3>
+            <ul class="feature-list">
+              <li>Rejects notifications from untrusted chat or browser apps spoofing bank sender names.</li>
+              <li>Neutralizes OTP codes, prize/promo spam, Bidi overrides, null bytes, and overflow amounts.</li>
+              <li>Escapes custom bank sender patterns to prevent regex injection or ReDoS stalls.</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <h3>Atomic Ledger Guarantees</h3>
+            <ul class="feature-list">
+              <li>Atomic status transitions (<code>PENDING -&gt; APPROVED</code>) block double-approval replays.</li>
+              <li>5-minute deduplication merges UPI and bank SMS pairs instead of duplicating spend.</li>
+              <li>Separate Room databases (<code>expense_auto.db</code> &amp; <code>credit_card_auto.db</code>) with SQLite migrations.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="wave wave--flipped" aria-hidden="true"></div>
+
+    <section id="download" class="section">
+      <div class="container">
+        <div class="card download-box">
+          <div>
+            <h2>Download ExpenseAuto for Android</h2>
+            <p>
+              Hosted directly on GitHub Pages for fast side-loading. Install the signed Release APK
+              for everyday use, or grab the Debug APK for testing.
+            </p>
+
+            <div class="cta-row">
+              <a class="button" href="./downloads/ExpenseAuto-v1.0-release.apk" download>
+                Download Release APK (12.4 MB)
+              </a>
+              <a class="button button--outline" href="./downloads/ExpenseAuto-v1.0-debug.apk" download>
+                Debug APK (19.3 MB)
+              </a>
+            </div>
+
+            <div class="checksum-row">
+              <strong>Release SHA-256:</strong>
+              <code id="release-sha" class="checksum-code">7A80BFD6A58A4C81A9CCACBDA86BE77E4F59B106FC76D8F02C50979287F36577</code>
+              <button id="copy-sha-btn" class="button button--small" type="button" aria-label="Copy Release APK SHA-256 checksum">Copy SHA-256</button>
+            </div>
+          </div>
+
+          <div class="card card--earth">
+            <h3>Quick 3-Step Setup</h3>
+            <ol class="steps-list">
+              <li>Download <strong>ExpenseAuto-v1.0-release.apk</strong> and allow installing from your browser.</li>
+              <li>Open the app and tap <strong>Enable</strong> to grant Android Notification Access for SMS alerts.</li>
+              <li>Select your active banks, optionally set your Credit Card limit &amp; due date, and approve pending alerts.</li>
+            </ol>
+            <p class="checksum-row">
+              Note: Uninstall any earlier Debug build before installing the Release APK (or vice versa) because both share <code>com.example.expenseauto</code> with different signing keys.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-row">
+      <span><strong>ExpenseAuto</strong> · On-Device Bank &amp; Credit Card Tracker (v1.0)</span>
+      <span>Built with HTML, CSS &amp; JavaScript · Ready for GitHub Pages</span>
+    </div>
+  </footer>
+
+  <script src="./script.js"></script>
+</body>
+</html>
