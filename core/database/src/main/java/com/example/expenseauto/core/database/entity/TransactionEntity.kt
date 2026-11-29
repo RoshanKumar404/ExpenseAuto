@@ -4,6 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.example.expenseauto.core.model.PaymentMode
 import com.example.expenseauto.core.model.TransactionSource
 import com.example.expenseauto.core.model.TransactionType
 
@@ -53,5 +54,11 @@ data class TransactionEntity(
     val fromPendingId: String?,
 
     @ColumnInfo(name = "deleted_at")
-    val deletedAt: Long? = null
+    val deletedAt: Long? = null,
+
+    @ColumnInfo(name = "payment_mode")
+    val paymentMode: PaymentMode = PaymentMode.OTHER,
+
+    @ColumnInfo(name = "reported_balance_paise")
+    val reportedBalancePaise: Long? = null
 )

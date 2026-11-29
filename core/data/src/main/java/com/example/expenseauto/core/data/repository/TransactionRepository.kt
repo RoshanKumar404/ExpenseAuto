@@ -197,7 +197,9 @@ class TransactionRepositoryImpl(
         accountId = accountId,
         source = source,
         fromPendingId = fromPendingId,
-        deletedAt = deletedAt
+        deletedAt = deletedAt,
+        paymentMode = paymentMode,
+        reportedBalancePaise = reportedBalancePaise
     )
 
     private fun Transaction.toEntity(overrideId: String = id) = TransactionEntity(
@@ -212,7 +214,9 @@ class TransactionRepositoryImpl(
         accountId = accountId.ifBlank { "primary_account" },
         source = source,
         fromPendingId = fromPendingId,
-        deletedAt = deletedAt
+        deletedAt = deletedAt,
+        paymentMode = paymentMode,
+        reportedBalancePaise = reportedBalancePaise
     )
 
     private fun TransactionLinkEntity.toDomain() = TransactionLink(
