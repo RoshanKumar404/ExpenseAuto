@@ -1,23 +1,30 @@
 package com.example.expenseauto.core.data
 
 import com.example.expenseauto.core.common.AppResult
+import com.example.expenseauto.core.data.repository.AccountRepositoryImpl
+import com.example.expenseauto.core.data.repository.CreditCardRepositoryImpl
 import com.example.expenseauto.core.data.repository.PendingTransactionRepositoryImpl
 import com.example.expenseauto.core.data.repository.ReminderStateRepository
 import com.example.expenseauto.core.data.repository.TransactionRepositoryImpl
 import com.example.expenseauto.core.database.dao.AccountDao
+import com.example.expenseauto.core.database.dao.CreditCardDao
 import com.example.expenseauto.core.database.dao.PendingTransactionDao
 import com.example.expenseauto.core.database.dao.RawEventDao
 import com.example.expenseauto.core.database.dao.TransactionDao
 import com.example.expenseauto.core.database.dao.TransactionLinkDao
 import com.example.expenseauto.core.database.entity.AccountEntity
+import com.example.expenseauto.core.database.entity.CreditCardPendingEntity
+import com.example.expenseauto.core.database.entity.CreditCardTransactionEntity
 import com.example.expenseauto.core.database.entity.PendingTransactionEntity
 import com.example.expenseauto.core.database.entity.RawEventEntity
 import com.example.expenseauto.core.database.entity.TransactionEntity
 import com.example.expenseauto.core.database.entity.TransactionLinkEntity
 import com.example.expenseauto.core.database.model.TransactionPeriodAggregate
+import com.example.expenseauto.core.model.AccountIds
 import com.example.expenseauto.core.model.AccountType
 import com.example.expenseauto.core.model.EventType
 import com.example.expenseauto.core.model.LinkKind
+import com.example.expenseauto.core.model.PaymentMode
 import com.example.expenseauto.core.model.PendingStatus
 import com.example.expenseauto.core.model.RawEventStatus
 import com.example.expenseauto.core.model.ReminderState
@@ -390,6 +397,256 @@ class BalanceAndLifecycleTest {
             assertEquals("Iteration $iteration: Recorded Balance match", refRecordedBalance, summary.recordedBalancePaise)
         }
     }
+
+    @Test
+    fun `available bank balance alert calibrates recorded balance and ignores older alerts`() = runTest {
+        val accountRepo = AccountRepositoryImpl(accountDao = accountDao)
+        val syncedPendingRepo = PendingTransactionRepositoryImpl(
+            pendingTransactionDao = pendingDao,
+            transactionDao = transactionDao,
+            transactionLinkDao = linkDao,
+            rawEventDao = rawEventDao,
+            reminderStateRepository = reminderStateRepo,
+            accountRepository = accountRepo
+        )
+        val now = 1715000000000L
+
+        // 1. Standalone balance alert reports ₹18,500.50
+        val balAlert = "Avl Bal for A/c XX4321 is Rs. 18,500.50"
+        syncedPendingRepo.processRawNotification("com.google.android.apps.messaging", "HDFCBK", balAlert, now)
+
+        val snapshot = accountRepo.getLatestBankBalanceSync()
+        assertNotNull(snapshot)
+        assertEquals(1850050L, snapshot!!.balancePaise)
+        assertEquals("4321", snapshot.accountHint)
+
+        val summary = transactionRepo.observePeriodSummary(0L, now + 100_000L).first()
+        assertEquals(1850050L, summary.recordedBalancePaise)
+
+        // 2. Older stale balance alert arriving out of order must NOT overwrite newer balance
+        val staleAlert = "Avl Bal for A/c XX4321 is Rs. 9,000.00"
+        syncedPendingRepo.processRawNotification("com.google.android.apps.messaging", "HDFCBK", staleAlert, now - 60_000L)
+
+        assertEquals(1850050L, accountRepo.getLatestBankBalanceSync()!!.balancePaise)
+    }
+
+    @Test
+    fun `debit notification with available balance calibrates ledger without double counting on approval`() = runTest {
+        val accountRepo = AccountRepositoryImpl(accountDao = accountDao)
+        val syncedPendingRepo = PendingTransactionRepositoryImpl(
+            pendingTransactionDao = pendingDao,
+            transactionDao = transactionDao,
+            transactionLinkDao = linkDao,
+            rawEventDao = rawEventDao,
+            reminderStateRepository = reminderStateRepo,
+            accountRepository = accountRepo
+        )
+        val now = 1715000000000L
+
+        // SMS arrives with Rs 500 debit AND post-transaction Avl Bal Rs 15,000
+        val sms = "Rs. 500.00 debited from A/c **4321 to Swiggy on 15-May-24. UPI/499900112233. Avl Bal: Rs. 15,000.00"
+        val pendingId = (syncedPendingRepo.processRawNotification("com.google.android.apps.messaging", "HDFCBK", sms, now) as AppResult.Success).data!!
+
+        assertEquals(1500000L, accountRepo.getLatestBankBalanceSync()?.balancePaise)
+
+        // Approve the Rs 500 debit: recordedBalance must equal ₹15,000.00 (not ₹14,500.00)
+        val approveRes = syncedPendingRepo.approvePendingTransaction(pendingId, "cat_food")
+        assertTrue(approveRes is AppResult.Success)
+
+        val summary = transactionRepo.observePeriodSummary(0L, now + 100_000L).first()
+        assertEquals(50000L, summary.netExpensePaise)
+        assertEquals(1500000L, summary.recordedBalancePaise)
+    }
+
+    @Test
+    fun `saveRawNotification hash avoids pipe delimiter collisions and retains sender title`() = runTest {
+        val now = 1715000000000L
+        val id1 = pendingRepo.saveRawNotification("com.google.android.apps.messaging", "a|b", "c", now)
+        val id2 = pendingRepo.saveRawNotification("com.google.android.apps.messaging", "a", "b|c", now + 1000L)
+
+        assertNotNull(id1)
+        assertNotNull(id2)
+        assertTrue(id1 != id2)
+
+        val raw1 = rawEventDao.getById(id1!!)!!
+        assertTrue(raw1.textEncrypted.startsWith("a|b\n"))
+    }
+
+    @Test
+    fun `credit card spend and repayment SMS update credit card snapshot and isolate bank summary`() = runTest {
+        val accountRepo = AccountRepositoryImpl(accountDao = accountDao)
+        accountRepo.seedDefaultAccountIfNeeded()
+        val syncedPendingRepo = PendingTransactionRepositoryImpl(
+            pendingTransactionDao = pendingDao,
+            transactionDao = transactionDao,
+            transactionLinkDao = linkDao,
+            rawEventDao = rawEventDao,
+            reminderStateRepository = reminderStateRepo,
+            accountRepository = accountRepo
+        )
+        val now = 1715000000000L
+
+        // 1. Bank debit SMS sets bank balance to ₹10,000.00
+        val debitSms = "Dear Customer, Acct XXX746 Dr. INR 500.00 on 28/11/26 to Blinkit; UPI: 091931260302; Bal INR 10,000.00"
+        val bankPendingId = (syncedPendingRepo.processRawNotification("com.google.android.apps.messaging", "JD-CANBNK-S", debitSms, now) as AppResult.Success).data!!
+        syncedPendingRepo.approvePendingTransaction(bankPendingId, "cat_groceries")
+
+        // 2. Credit card spend SMS sets Avl limit to ₹98,131.00 and targets credit_card_account
+        val ccSpendSms = "INR 20.00 spent on CanaraBank CreditCard XX6009: BINAMUNDA on 26-NOV-26 15:31:09.Ref.153108860894. Avl limit INR 98,131.00."
+        val ccPendingId = (syncedPendingRepo.processRawNotification("com.google.android.apps.messaging", "JD-CANBNK-S", ccSpendSms, now + 10_000L) as AppResult.Success).data!!
+        val ccPending = syncedPendingRepo.getPendingById(ccPendingId)!!
+        assertEquals(AccountIds.CREDIT_CARD, ccPending.accountId)
+        assertEquals(9813100L, accountRepo.getCreditCardSnapshotSync()?.availableLimitPaise)
+        assertEquals(1000000L, accountRepo.getLatestBankBalanceSync()?.balancePaise)
+
+        syncedPendingRepo.approvePendingTransaction(ccPendingId, "cat_shopping")
+
+        // 3. Bank summary must remain untouched by the ₹20 CC spend
+        val bankSummary = transactionRepo.observePeriodSummary(0L, now + 100_000L).first()
+        assertEquals(1000000L, bankSummary.recordedBalancePaise)
+        assertEquals(50000L, bankSummary.netExpensePaise)
+        assertEquals(0L, bankSummary.ordinaryIncomePaise)
+
+        // 4. Credit card repayment SMS updates Avl limit & routes to CC_REPAYMENT without inflating bank income
+        val ccRepaySms = "Payment of INR 20.00 received towards CanaraBank CreditCard XX6009. Avl limit INR 1,00,000.00."
+        val repayPendingId = (syncedPendingRepo.processRawNotification("com.google.android.apps.messaging", "JD-CANBNK-S", ccRepaySms, now + 20_000L) as AppResult.Success).data!!
+        val repayPending = syncedPendingRepo.getPendingById(repayPendingId)!!
+        assertEquals(EventType.CC_REPAYMENT, repayPending.eventType)
+        assertEquals(AccountIds.CREDIT_CARD, repayPending.accountId)
+        assertEquals(10000000L, accountRepo.getCreditCardSnapshotSync()?.availableLimitPaise)
+
+        syncedPendingRepo.approvePendingTransaction(repayPendingId, "cat_bills")
+
+        val postRepayBankSummary = transactionRepo.observePeriodSummary(0L, now + 100_000L).first()
+        assertEquals(0L, postRepayBankSummary.ordinaryIncomePaise)
+        assertEquals(1000000L, postRepayBankSummary.recordedBalancePaise)
+    }
+
+    @Test
+    fun `credit card total limit calibrates outstanding due from available limit SMS`() = runTest {
+        val accountRepo = AccountRepositoryImpl(accountDao = accountDao)
+        accountRepo.seedDefaultAccountIfNeeded()
+        accountRepo.setCreditCardTotalLimit(10000000L) // ₹1,00,000.00 limit
+
+        val syncedPendingRepo = PendingTransactionRepositoryImpl(
+            pendingTransactionDao = pendingDao,
+            transactionDao = transactionDao,
+            transactionLinkDao = linkDao,
+            rawEventDao = rawEventDao,
+            reminderStateRepository = reminderStateRepo,
+            accountRepository = accountRepo
+        )
+        val now = 1715000000000L
+
+        val ccSpendSms = "INR 20.00 spent on CanaraBank CreditCard XX6009: BINAMUNDA on 26-NOV-26 15:31:09.Ref.153108860894. Avl limit INR 98,131.00."
+        val pendingId = (syncedPendingRepo.processRawNotification("com.google.android.apps.messaging", "JD-CANBNK-S", ccSpendSms, now) as AppResult.Success).data!!
+        syncedPendingRepo.approvePendingTransaction(pendingId, "cat_shopping")
+
+        val ccAccount = accountRepo.getCreditCardAccount()!!
+        val ccTxs = transactionDao.getByPeriodSync(0L, now + 10_000L).filter { it.accountId == AccountIds.CREDIT_CARD }
+        val spent = ccTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountPaise }
+        val repaid = ccTxs.filter { it.type == TransactionType.INCOME }.sumOf { it.amountPaise }
+        val outstanding = ccAccount.openingBalancePaise + spent - repaid
+        assertEquals(186900L, outstanding) // ₹1,00,000 - ₹98,131 = ₹1,869.00
+    }
+
+    @Test
+    fun `load balancer routes credit card SMS strictly to CreditCardDao and bank UPI SMS to ExpenseDatabase`() = runTest {
+        val accountRepo = AccountRepositoryImpl(accountDao = accountDao)
+        accountRepo.seedDefaultAccountIfNeeded()
+        val ccDao = TestCreditCardDao()
+        val ccRepo = CreditCardRepositoryImpl(creditCardDao = ccDao, accountRepository = accountRepo)
+
+        val routerPendingRepo = PendingTransactionRepositoryImpl(
+            pendingTransactionDao = pendingDao,
+            transactionDao = transactionDao,
+            transactionLinkDao = linkDao,
+            rawEventDao = rawEventDao,
+            reminderStateRepository = reminderStateRepo,
+            accountRepository = accountRepo,
+            creditCardRepository = ccRepo
+        )
+        val now = 1715000000000L
+
+        // 1. Bank UPI SMS goes ONLY to Bank pending DAO with UPI mode & ₹1,433.33 balance
+        val bankSms = "Dear customer, Acct XXX746 Dr. INR 20.00 on 16/11/26 to SOHAN: UPI :048359349430; BAL INR 1,433,33"
+        val bankId = (routerPendingRepo.processRawNotification("com.google.android.apps.messaging", "JD-CANBNK-S", bankSms, now) as AppResult.Success).data!!
+        assertEquals(1, pendingDao.getPendingSync().size)
+        assertEquals(0, ccDao.getPendingSync().size)
+        val bankPending = pendingDao.getById(bankId)!!
+        assertEquals(PaymentMode.UPI, bankPending.paymentMode)
+        assertEquals(143333L, bankPending.reportedBalancePaise)
+        assertEquals(143333L, accountRepo.getLatestBankBalanceSync()?.balancePaise)
+
+        // 2. Credit card SMS goes ONLY to CreditCardDao and updates available credit limit
+        val ccSms = "INR 20.00 spent on CanaraBank CreditCard XX6009: BINAMUNDA on 26-NOV-26.Ref.153108860894. Avl limit INR 98,131.00."
+        val ccId = (routerPendingRepo.processRawNotification("com.google.android.apps.messaging", "JD-CANBNK-S", ccSms, now + 5_000L) as AppResult.Success).data!!
+        assertEquals(1, pendingDao.getPendingSync().size) // still only bank item
+        assertEquals(1, ccDao.getPendingSync().size) // routed to dedicated CC database!
+        val ccPending = ccDao.getPendingById(ccId)!!
+        assertEquals(PaymentMode.CREDIT_CARD, ccPending.paymentMode)
+        assertEquals(9813100L, ccPending.reportedLimitPaise)
+        assertEquals(9813100L, accountRepo.getCreditCardSnapshotSync()?.availableLimitPaise)
+
+        // Combined pending stream must expose unique IDs (1 Bank + 1 CC = 2, no duplicates)
+        val combinedPending = routerPendingRepo.observePendingTransactions().first()
+        assertEquals(2, combinedPending.size)
+        assertEquals(2, combinedPending.map { it.id }.toSet().size)
+
+        // 3. Approving CC pending item stores transaction inside cc_transactions, leaving bank transactions untouched
+        val approveRes = routerPendingRepo.approvePendingTransaction(ccId, "cat_shopping")
+        assertTrue(approveRes is AppResult.Success)
+        assertEquals(1, ccDao.getAllTransactionsSync().size)
+        assertEquals(0, transactionDao.transactions.size)
+        assertEquals(0, ccDao.getPendingSync().size)
+    }
+}
+
+class TestCreditCardDao : CreditCardDao {
+    private val pending = mutableMapOf<String, CreditCardPendingEntity>()
+    private val txs = mutableMapOf<String, CreditCardTransactionEntity>()
+
+    override suspend fun insertPendingOrIgnore(entity: CreditCardPendingEntity): Long {
+        if (pending.values.any { it.fingerprint == entity.fingerprint }) return -1L
+        pending[entity.id] = entity
+        return 1L
+    }
+    override suspend fun updatePending(entity: CreditCardPendingEntity): Int {
+        pending[entity.id] = entity
+        return 1
+    }
+    override suspend fun getPendingById(id: String): CreditCardPendingEntity? = pending[id]
+    override suspend fun findPendingByFingerprint(fingerprint: String): CreditCardPendingEntity? =
+        pending.values.firstOrNull { it.fingerprint == fingerprint }
+    override suspend fun findPendingByRefId(refId: String): List<CreditCardPendingEntity> =
+        pending.values.filter { it.refId == refId }
+    override fun observePending(): Flow<List<CreditCardPendingEntity>> =
+        flowOf(pending.values.filter { it.status == PendingStatus.PENDING })
+    override suspend fun getPendingSync(): List<CreditCardPendingEntity> =
+        pending.values.filter { it.status == PendingStatus.PENDING }
+    override fun countPending(): Flow<Int> = flowOf(pending.values.count { it.status == PendingStatus.PENDING })
+    override suspend fun updatePendingStatusAtomic(id: String, fromStatus: PendingStatus, toStatus: PendingStatus): Int {
+        val existing = pending[id] ?: return 0
+        if (existing.status != fromStatus) return 0
+        pending[id] = existing.copy(status = toStatus)
+        return 1
+    }
+    override suspend fun insertTransaction(entity: CreditCardTransactionEntity): Long {
+        txs[entity.id] = entity
+        return 1L
+    }
+    override suspend fun updateTransaction(entity: CreditCardTransactionEntity): Int {
+        txs[entity.id] = entity
+        return 1
+    }
+    override suspend fun getTransactionById(id: String): CreditCardTransactionEntity? = txs[id]?.takeIf { it.deletedAt == null }
+    override fun observeAllTransactions(): Flow<List<CreditCardTransactionEntity>> =
+        flowOf(txs.values.filter { it.deletedAt == null })
+    override suspend fun getAllTransactionsSync(): List<CreditCardTransactionEntity> =
+        txs.values.filter { it.deletedAt == null }
+    override suspend fun deleteTransactionHard(id: String): Int {
+        return if (txs.remove(id) != null) 1 else 0
+    }
 }
 
 // ---------------- Fake / Test DAO Implementations ----------------
@@ -515,7 +772,11 @@ class TestPendingTransactionDao : PendingTransactionDao {
         kotlinx.coroutines.flow.flow { emit(getPeriodAggregateSync(startMillis, endMillis)) }
 
     override suspend fun getPeriodAggregateSync(startMillis: Long, endMillis: Long): TransactionPeriodAggregate {
-        val periodTxs = transactions.values.filter { it.occurredAt in startMillis..endMillis && it.deletedAt == null }
+        val periodTxs = transactions.values.filter {
+            it.occurredAt in startMillis..endMillis &&
+                it.deletedAt == null &&
+                it.accountId != AccountIds.CREDIT_CARD
+        }
         val grossIncome = periodTxs.filter { it.type == TransactionType.INCOME }.sumOf { it.amountPaise }
         val grossExpense = periodTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountPaise }
         val adjustments = periodTxs.filter { it.type == TransactionType.ADJUSTMENT }.sumOf { it.amountPaise }
@@ -540,7 +801,11 @@ class TestPendingTransactionDao : PendingTransactionDao {
         kotlinx.coroutines.flow.flow { emit(getCumulativeCashflowBeforeSync(startMillis)) }
 
     override suspend fun getCumulativeCashflowBeforeSync(startMillis: Long): Long {
-        val priorTxs = transactions.values.filter { it.occurredAt < startMillis && it.deletedAt == null }
+        val priorTxs = transactions.values.filter {
+            it.occurredAt < startMillis &&
+                it.deletedAt == null &&
+                it.accountId != AccountIds.CREDIT_CARD
+        }
         val inc = priorTxs.filter { it.type == TransactionType.INCOME }.sumOf { it.amountPaise }
         val exp = priorTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountPaise }
         val adj = priorTxs.filter { it.type == TransactionType.ADJUSTMENT }.sumOf { it.amountPaise }
@@ -612,24 +877,40 @@ class TestTransactionLinkDao : TransactionLinkDao {
 }
 
 class TestAccountDao : AccountDao {
-    private var currentOpeningBalance: Long = 0L
+    private val accounts = mutableMapOf(
+        AccountIds.PRIMARY_BANK to AccountEntity(AccountIds.PRIMARY_BANK, "Primary", AccountType.BANK, 0L, "4321")
+    )
 
     fun setOpeningBalance(balance: Long) {
-        currentOpeningBalance = balance
+        val primary = accounts[AccountIds.PRIMARY_BANK]
+            ?: AccountEntity(AccountIds.PRIMARY_BANK, "Primary", AccountType.BANK, balance, "4321")
+        accounts[AccountIds.PRIMARY_BANK] = primary.copy(openingBalancePaise = balance)
     }
 
     fun clear() {
-        currentOpeningBalance = 0L
+        accounts.clear()
+        accounts[AccountIds.PRIMARY_BANK] = AccountEntity(AccountIds.PRIMARY_BANK, "Primary", AccountType.BANK, 0L, "4321")
     }
 
-    override suspend fun insert(account: AccountEntity): Long = 1L
-    override suspend fun insertAll(accounts: List<AccountEntity>): List<Long> = emptyList()
-    override suspend fun update(account: AccountEntity): Int = 1
-    override suspend fun getById(id: String): AccountEntity? = AccountEntity("primary_account", "Primary", AccountType.BANK, currentOpeningBalance, "4321")
-    override fun observeAll(): Flow<List<AccountEntity>> = flowOf(emptyList())
-    override suspend fun getAllSync(): List<AccountEntity> = emptyList()
-    override fun observeTotalOpeningBalance(): Flow<Long> = flowOf(currentOpeningBalance)
-    override suspend fun getTotalOpeningBalanceSync(): Long = currentOpeningBalance
+    override suspend fun insert(account: AccountEntity): Long {
+        accounts[account.id] = account
+        return 1L
+    }
+    override suspend fun insertAll(accounts: List<AccountEntity>): List<Long> {
+        accounts.forEach { this.accounts.putIfAbsent(it.id, it) }
+        return emptyList()
+    }
+    override suspend fun update(account: AccountEntity): Int {
+        accounts[account.id] = account
+        return 1
+    }
+    override suspend fun getById(id: String): AccountEntity? = accounts[id]
+    override fun observeAll(): Flow<List<AccountEntity>> = flowOf(accounts.values.toList())
+    override suspend fun getAllSync(): List<AccountEntity> = accounts.values.toList()
+    override fun observeTotalOpeningBalance(): Flow<Long> =
+        flowOf(accounts.values.filter { it.id != AccountIds.CREDIT_CARD }.sumOf { it.openingBalancePaise })
+    override suspend fun getTotalOpeningBalanceSync(): Long =
+        accounts.values.filter { it.id != AccountIds.CREDIT_CARD }.sumOf { it.openingBalancePaise }
 }
 
 class TestReminderStateRepo : ReminderStateRepository {

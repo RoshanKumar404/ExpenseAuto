@@ -4,10 +4,15 @@ import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.example.expenseauto.ExpenseApplication
+import com.example.expenseauto.parser.KnownBankRules
+import com.example.expenseauto.parser.TextNormalizer
+import com.example.expenseauto.worker.ProcessRawEventWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,30 +35,34 @@ class ExpenseNotificationListener : NotificationListenerService() {
         val packageName = sbn.packageName ?: return
         val extras = notification.extras ?: return
 
-        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
-        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
-            ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
+        val title = extractTitle(extras)
+        val text = extractBestNotificationText(extras)
 
-        if (text.isNullOrEmpty()) return
+        if (text.isNullOrBlank()) return
+
+        val normalizedText = TextNormalizer.normalize(text)
+        if (normalizedText.isBlank()) return
 
         val app = applicationContext as? ExpenseApplication ?: return
         val activeBankIds = app.container.accountRepository.getEnabledBankIdsSync()
         val customRules = app.container.accountRepository.getCustomBankRulesSync()
 
-        // Package allow-list & noise filter (FT-402): Filter by user's active bank selection & custom banks
-        if (!com.example.expenseauto.parser.KnownBankRules.isAllowedSource(packageName, title, text, activeBankIds, customRules)) return
+        if (!KnownBankRules.isAllowedSource(packageName, title, normalizedText, activeBankIds, customRules)) {
+            return
+        }
 
         val repo = app.container.pendingTransactionRepository
+        val postTime = sbn.postTime.takeIf { it > 0L } ?: System.currentTimeMillis()
 
         serviceScope.launch {
             val rawId = repo.saveRawNotification(
                 packageName = packageName,
                 title = title,
-                text = text,
-                timestampMillis = sbn.postTime
+                text = normalizedText,
+                timestampMillis = postTime
             )
             if (rawId != null) {
-                com.example.expenseauto.worker.ProcessRawEventWorker.enqueue(applicationContext, rawId)
+                ProcessRawEventWorker.enqueue(applicationContext, rawId)
             }
         }
     }
@@ -64,6 +73,46 @@ class ExpenseNotificationListener : NotificationListenerService() {
     }
 
     companion object {
+        internal fun extractTitle(extras: Bundle): String? {
+            val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim()
+            if (!title.isNullOrEmpty()) return title.take(200)
+            val convTitle = extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.trim()
+            if (!convTitle.isNullOrEmpty()) return convTitle.take(200)
+            val subText = extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim()
+            return subText?.takeIf { it.isNotEmpty() }?.take(200)
+        }
+
+        /**
+         * Picks the fullest notification body across MessagingStyle EXTRA_MESSAGES, EXTRA_BIG_TEXT,
+         * EXTRA_TEXT_LINES, and EXTRA_TEXT so SMS apps like Google Messages are never truncated.
+         */
+        @Suppress("DEPRECATION")
+        internal fun extractBestNotificationText(extras: Bundle): String? {
+            val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim()
+            val shortText = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim()
+            val linesText = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+                ?.mapNotNull { it?.toString()?.trim()?.takeIf(String::isNotEmpty) }
+                ?.joinToString(" ")
+
+            val latestMessageText = runCatching {
+                val parcelables = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    extras.getParcelableArray(Notification.EXTRA_MESSAGES, Bundle::class.java)
+                } else {
+                    extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+                        ?.mapNotNull { it as? Bundle }
+                        ?.toTypedArray()
+                }
+                parcelables?.lastOrNull()?.getCharSequence("text")?.toString()?.trim()
+            }.getOrNull()
+
+            return listOfNotNull(
+                latestMessageText?.takeIf { it.isNotEmpty() },
+                bigText?.takeIf { it.isNotEmpty() },
+                linesText?.takeIf { it.isNotEmpty() },
+                shortText?.takeIf { it.isNotEmpty() }
+            ).maxByOrNull { it.length }
+        }
+
         fun isPermissionGranted(context: Context): Boolean {
             val enabledListeners = Settings.Secure.getString(
                 context.contentResolver,

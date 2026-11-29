@@ -5,6 +5,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +43,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,11 +57,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.expenseauto.service.ExpenseNotificationListener
 import com.example.expenseauto.ui.component.FlatTokens
+import com.example.expenseauto.ui.component.rememberReducedMotion
 import com.example.expenseauto.ui.screen.AddEditTransactionDialog
 import com.example.expenseauto.ui.screen.CategoriesScreen
 import com.example.expenseauto.ui.screen.DashboardScreen
 import com.example.expenseauto.ui.screen.PendingQueueScreen
+import com.example.expenseauto.ui.screen.SplashScreen
 import com.example.expenseauto.ui.screen.TransactionsScreen
+import com.example.expenseauto.ui.theme.AppAccentColor
 import com.example.expenseauto.ui.theme.ExpenseAutoTheme
 import com.example.expenseauto.ui.theme.ThemeMode
 import com.example.expenseauto.ui.viewmodel.AddEditTransactionViewModel
@@ -81,7 +88,8 @@ class MainActivity : ComponentActivity() {
             app.container.transactionRepository,
             app.container.pendingTransactionRepository,
             app.container.categoryRepository,
-            app.container.accountRepository
+            app.container.accountRepository,
+            app.container.creditCardRepository
         )
     }
 
@@ -89,7 +97,8 @@ class MainActivity : ComponentActivity() {
         val app = application as ExpenseApplication
         PendingQueueViewModel.Factory(
             app.container.pendingTransactionRepository,
-            app.container.categoryRepository
+            app.container.categoryRepository,
+            app.container.creditCardRepository
         )
     }
 
@@ -97,7 +106,8 @@ class MainActivity : ComponentActivity() {
         val app = application as ExpenseApplication
         TransactionsViewModel.Factory(
             app.container.transactionRepository,
-            app.container.categoryRepository
+            app.container.categoryRepository,
+            app.container.creditCardRepository
         )
     }
 
@@ -110,7 +120,8 @@ class MainActivity : ComponentActivity() {
         val app = application as ExpenseApplication
         AddEditTransactionViewModel.Factory(
             app.container.transactionRepository,
-            app.container.categoryRepository
+            app.container.categoryRepository,
+            app.container.creditCardRepository
         )
     }
 
@@ -119,166 +130,202 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            var currentThemeMode by remember { mutableStateOf(ThemeMode.LIGHT) }
+            val themePrefs = remember { getSharedPreferences("ui_theme_prefs", MODE_PRIVATE) }
+            var currentThemeMode by remember {
+                val saved = themePrefs.getString("theme_mode", ThemeMode.LIGHT.name)
+                mutableStateOf(runCatching { ThemeMode.valueOf(saved!!) }.getOrDefault(ThemeMode.LIGHT))
+            }
+            var currentAccentColor by remember {
+                val saved = themePrefs.getString("accent_color", AppAccentColor.MOSS.name)
+                mutableStateOf(runCatching { AppAccentColor.valueOf(saved!!) }.getOrDefault(AppAccentColor.MOSS))
+            }
             var currentUserName by remember { mutableStateOf("Roshan") }
+            var showSplash by rememberSaveable { mutableStateOf(true) }
 
-            ExpenseAutoTheme(themeMode = currentThemeMode) {
-                val initialTab = remember {
-                    intent.getStringExtra(com.example.expenseauto.notification.ReminderNotificationManager.EXTRA_NAV_TAB)
-                        ?.let { runCatching { NavTab.valueOf(it) }.getOrNull() } ?: NavTab.DASHBOARD
-                }
-                var selectedTab by remember { mutableStateOf(initialTab) }
-                var showAddDialog by remember { mutableStateOf(false) }
+            ExpenseAutoTheme(themeMode = currentThemeMode, accentColor = currentAccentColor) {
+                val reducedMotion = rememberReducedMotion()
+                Crossfade(
+                    targetState = showSplash,
+                    animationSpec = if (reducedMotion) snap() else tween(durationMillis = 220),
+                    label = "splashTransition"
+                ) { isSplash ->
+                    if (isSplash) {
+                        SplashScreen(onFinished = { showSplash = false })
+                    } else {
+                        val initialTab = remember {
+                            intent.getStringExtra(com.example.expenseauto.notification.ReminderNotificationManager.EXTRA_NAV_TAB)
+                                ?.let { runCatching { NavTab.valueOf(it) }.getOrNull() } ?: NavTab.DASHBOARD
+                        }
+                        var selectedTab by remember { mutableStateOf(initialTab) }
+                        var showAddDialog by remember { mutableStateOf(false) }
 
-                val dashboardState by dashboardViewModel.uiState.collectAsState()
-                val pendingState by pendingQueueViewModel.uiState.collectAsState()
-                val transactionsState by transactionsViewModel.uiState.collectAsState()
-                val categoriesState by categoriesViewModel.uiState.collectAsState()
-                val addTxState by addTxViewModel.uiState.collectAsState()
+                        val dashboardState by dashboardViewModel.uiState.collectAsState()
+                        val pendingState by pendingQueueViewModel.uiState.collectAsState()
+                        val transactionsState by transactionsViewModel.uiState.collectAsState()
+                        val categoriesState by categoriesViewModel.uiState.collectAsState()
+                        val addTxState by addTxViewModel.uiState.collectAsState()
 
-                val isPermissionGranted = remember(selectedTab) {
-                    ExpenseNotificationListener.isPermissionGranted(this)
-                }
+                        val isPermissionGranted = remember(selectedTab) {
+                            ExpenseNotificationListener.isPermissionGranted(this)
+                        }
 
-                Scaffold(
-                    modifier = Modifier.fillMaxSize(),
-                    containerColor = MaterialTheme.colorScheme.background,
-                    bottomBar = {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 0.dp,
-                            shadowElevation = 0.dp
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                HorizontalDivider(
-                                    thickness = 1.dp,
-                                    color = MaterialTheme.colorScheme.outlineVariant
-                                )
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .navigationBarsPadding()
-                                        .padding(vertical = 6.dp, horizontal = 8.dp),
-                                    horizontalArrangement = Arrangement.SpaceAround,
-                                    verticalAlignment = Alignment.CenterVertically
+                        Scaffold(
+                            modifier = Modifier.fillMaxSize(),
+                            containerColor = MaterialTheme.colorScheme.background,
+                            bottomBar = {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    tonalElevation = 0.dp,
+                                    shadowElevation = 0.dp
                                 ) {
-                                    NavItem(
-                                        label = "Home",
-                                        icon = Icons.Default.Home,
-                                        selected = selectedTab == NavTab.DASHBOARD,
-                                        onClick = { selectedTab = NavTab.DASHBOARD }
-                                    )
-
-                                    NavItem(
-                                        label = "Pending",
-                                        icon = Icons.Default.Inbox,
-                                        badgeCount = dashboardState.pendingCount,
-                                        selected = selectedTab == NavTab.PENDING_QUEUE,
-                                        onClick = { selectedTab = NavTab.PENDING_QUEUE }
-                                    )
-
-                                    // Single primary accent Add button
-                                    Box(
-                                        modifier = Modifier
-                                            .size(FlatTokens.TileSize)
-                                            .clip(RoundedCornerShape(FlatTokens.ControlRadius))
-                                            .background(MaterialTheme.colorScheme.primary)
-                                            .clickable(role = Role.Button) { showAddDialog = true }
-                                            .semantics { contentDescription = "Add Transaction" },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Add,
-                                            contentDescription = "Add Transaction",
-                                            tint = MaterialTheme.colorScheme.onPrimary,
-                                            modifier = Modifier.size(22.dp)
+                                    Column(modifier = Modifier.fillMaxWidth()) {
+                                        HorizontalDivider(
+                                            thickness = 1.dp,
+                                            color = MaterialTheme.colorScheme.outlineVariant
                                         )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .navigationBarsPadding()
+                                                .padding(vertical = 6.dp, horizontal = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceAround,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            NavItem(
+                                                label = "Home",
+                                                icon = Icons.Default.Home,
+                                                selected = selectedTab == NavTab.DASHBOARD,
+                                                onClick = { selectedTab = NavTab.DASHBOARD }
+                                            )
+
+                                            NavItem(
+                                                label = "Pending",
+                                                icon = Icons.Default.Inbox,
+                                                badgeCount = dashboardState.pendingCount,
+                                                selected = selectedTab == NavTab.PENDING_QUEUE,
+                                                onClick = { selectedTab = NavTab.PENDING_QUEUE }
+                                            )
+
+                                            // Single primary accent Add button
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(FlatTokens.TileSize)
+                                                    .clip(RoundedCornerShape(FlatTokens.ControlRadius))
+                                                    .background(MaterialTheme.colorScheme.primary)
+                                                    .clickable(role = Role.Button) { showAddDialog = true }
+                                                    .semantics { contentDescription = "Add Transaction" },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Add,
+                                                    contentDescription = "Add Transaction",
+                                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                                    modifier = Modifier.size(22.dp)
+                                                )
+                                            }
+
+                                            NavItem(
+                                                label = "History",
+                                                icon = Icons.Default.BarChart,
+                                                selected = selectedTab == NavTab.TRANSACTIONS,
+                                                onClick = { selectedTab = NavTab.TRANSACTIONS }
+                                            )
+
+                                            NavItem(
+                                                label = "Budgets",
+                                                icon = Icons.Default.Category,
+                                                selected = selectedTab == NavTab.CATEGORIES,
+                                                onClick = { selectedTab = NavTab.CATEGORIES }
+                                            )
+                                        }
                                     }
-
-                                    NavItem(
-                                        label = "History",
-                                        icon = Icons.Default.BarChart,
-                                        selected = selectedTab == NavTab.TRANSACTIONS,
-                                        onClick = { selectedTab = NavTab.TRANSACTIONS }
+                                }
+                            }
+                        ) { innerPadding ->
+                            Box(modifier = Modifier.padding(innerPadding)) {
+                                when (selectedTab) {
+                                    NavTab.DASHBOARD -> DashboardScreen(
+                                        uiState = dashboardState,
+                                        onToggleHelpSheet = { dashboardViewModel.toggleBalanceHelpSheet(it) },
+                                        onToggleBankDialog = { dashboardViewModel.toggleBankSelectorDialog(it) },
+                                        onToggleBankEnabled = { bankId, isEnabled -> dashboardViewModel.toggleBankEnabled(bankId, isEnabled) },
+                                        onAddCustomBank = { name, pattern -> dashboardViewModel.addCustomBank(name, pattern) },
+                                        onSetCreditCardTotalLimit = { limitText -> dashboardViewModel.setCreditCardTotalLimit(limitText) },
+                                        onSetCreditCardRepaymentDueDay = { dueDay -> dashboardViewModel.setCreditCardRepaymentDueDay(dueDay) },
+                                        onRecordCreditCardRepayment = { title, amountText, repaymentDateMillis, deductFromBank ->
+                                            dashboardViewModel.recordCreditCardRepayment(title, amountText, repaymentDateMillis, deductFromBank)
+                                        },
+                                        onAddBankTransactionClick = { showAddDialog = true },
+                                        onNavigateToPending = { selectedTab = NavTab.PENDING_QUEUE },
+                                        onNavigateToNotificationSettings = {
+                                            startActivity(ExpenseNotificationListener.openSettingsIntent(this@MainActivity))
+                                        },
+                                        isNotificationPermissionGranted = isPermissionGranted,
+                                        themeMode = currentThemeMode,
+                                        onThemeModeChange = { mode ->
+                                            currentThemeMode = mode
+                                            themePrefs.edit().putString("theme_mode", mode.name).apply()
+                                        },
+                                        accentColor = currentAccentColor,
+                                        onAccentColorChange = { accent ->
+                                            currentAccentColor = accent
+                                            themePrefs.edit().putString("accent_color", accent.name).apply()
+                                        },
+                                        userName = currentUserName,
+                                        onUserNameChange = { currentUserName = it }
                                     )
-
-                                    NavItem(
-                                        label = "Budgets",
-                                        icon = Icons.Default.Category,
-                                        selected = selectedTab == NavTab.CATEGORIES,
-                                        onClick = { selectedTab = NavTab.CATEGORIES }
+                                    NavTab.PENDING_QUEUE -> PendingQueueScreen(
+                                        uiState = pendingState,
+                                        onApprove = { pendingId, catId ->
+                                            pendingQueueViewModel.approve(pendingId, catId)
+                                        },
+                                        onEditAndApprove = { pendingId, catId, title, amountPaise, type ->
+                                            pendingQueueViewModel.editAndApprove(pendingId, catId, title, amountPaise, type)
+                                        },
+                                        onReject = { pendingId ->
+                                            pendingQueueViewModel.reject(pendingId)
+                                        },
+                                        onBulkApprove = { items ->
+                                            pendingQueueViewModel.bulkApprove(items)
+                                        },
+                                        onBulkReject = { ids ->
+                                            pendingQueueViewModel.bulkReject(ids)
+                                        }
+                                    )
+                                    NavTab.TRANSACTIONS -> TransactionsScreen(
+                                        uiState = transactionsState,
+                                        onFilterTypeChanged = { transactionsViewModel.setTypeFilter(it) },
+                                        onAccountScopeChanged = { transactionsViewModel.setAccountScopeFilter(it) },
+                                        onDeleteTransaction = { transactionsViewModel.deleteTransaction(it) }
+                                    )
+                                    NavTab.CATEGORIES -> CategoriesScreen(
+                                        uiState = categoriesState
                                     )
                                 }
                             }
-                        }
-                    }
-                ) { innerPadding ->
-                    Box(modifier = Modifier.padding(innerPadding)) {
-                        when (selectedTab) {
-                            NavTab.DASHBOARD -> DashboardScreen(
-                                uiState = dashboardState,
-                                onToggleHelpSheet = { dashboardViewModel.toggleBalanceHelpSheet(it) },
-                                onToggleBankDialog = { dashboardViewModel.toggleBankSelectorDialog(it) },
-                                onToggleBankEnabled = { bankId, isEnabled -> dashboardViewModel.toggleBankEnabled(bankId, isEnabled) },
-                                onAddCustomBank = { name, pattern -> dashboardViewModel.addCustomBank(name, pattern) },
-                                onDeleteTransaction = { id -> dashboardViewModel.deleteTransaction(id) },
-                                onNavigateToPending = { selectedTab = NavTab.PENDING_QUEUE },
-                                onNavigateToNotificationSettings = {
-                                    startActivity(ExpenseNotificationListener.openSettingsIntent(this@MainActivity))
-                                },
-                                isNotificationPermissionGranted = isPermissionGranted,
-                                themeMode = currentThemeMode,
-                                onThemeModeChange = { currentThemeMode = it },
-                                userName = currentUserName,
-                                onUserNameChange = { currentUserName = it }
-                            )
-                            NavTab.PENDING_QUEUE -> PendingQueueScreen(
-                                uiState = pendingState,
-                                onApprove = { pendingId, catId ->
-                                    pendingQueueViewModel.approve(pendingId, catId)
-                                },
-                                onEditAndApprove = { pendingId, catId, title, amountPaise, type ->
-                                    pendingQueueViewModel.editAndApprove(pendingId, catId, title, amountPaise, type)
-                                },
-                                onReject = { pendingId ->
-                                    pendingQueueViewModel.reject(pendingId)
-                                },
-                                onBulkApprove = { items ->
-                                    pendingQueueViewModel.bulkApprove(items)
-                                },
-                                onBulkReject = { ids ->
-                                    pendingQueueViewModel.bulkReject(ids)
-                                }
-                            )
-                            NavTab.TRANSACTIONS -> TransactionsScreen(
-                                uiState = transactionsState,
-                                onFilterTypeChanged = { transactionsViewModel.setTypeFilter(it) },
-                                onDeleteTransaction = { transactionsViewModel.deleteTransaction(it) }
-                            )
-                            NavTab.CATEGORIES -> CategoriesScreen(
-                                uiState = categoriesState
-                            )
-                        }
-                    }
 
-                    if (showAddDialog) {
-                        AddEditTransactionDialog(
-                            categories = addTxState.categories,
-                            onDismiss = { showAddDialog = false },
-                            onConfirm = { title, amountText, type, catId ->
-                                addTxViewModel.addManualTransaction(
-                                    title = title,
-                                    amountText = amountText,
-                                    type = type,
-                                    categoryId = catId
+                            if (showAddDialog) {
+                                AddEditTransactionDialog(
+                                    categories = addTxState.categories,
+                                    onDismiss = { showAddDialog = false },
+                                    onConfirm = { title, amountText, type, catId, accountId, source ->
+                                        addTxViewModel.addManualTransaction(
+                                            title = title,
+                                            amountText = amountText,
+                                            type = type,
+                                            categoryId = catId,
+                                            accountId = accountId,
+                                            source = source
+                                        )
+                                        showAddDialog = false
+                                    },
+                                    onCreateCategory = { name, kind ->
+                                        addTxViewModel.createCategory(name, kind)
+                                    }
                                 )
-                                showAddDialog = false
-                            },
-                            onCreateCategory = { name, kind ->
-                                addTxViewModel.createCategory(name, kind)
                             }
-                        )
+                        }
                     }
                 }
             }

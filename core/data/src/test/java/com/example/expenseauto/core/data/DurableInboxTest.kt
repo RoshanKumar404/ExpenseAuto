@@ -328,7 +328,11 @@ class FakeTransactionDao : TransactionDao {
         kotlinx.coroutines.flow.flow { emit(getPeriodAggregateSync(startMillis, endMillis)) }
 
     override suspend fun getPeriodAggregateSync(startMillis: Long, endMillis: Long): com.example.expenseauto.core.database.model.TransactionPeriodAggregate {
-        val periodTxs = transactions.values.filter { it.occurredAt in startMillis..endMillis && it.deletedAt == null }
+        val periodTxs = transactions.values.filter {
+            it.occurredAt in startMillis..endMillis &&
+                it.deletedAt == null &&
+                it.accountId != com.example.expenseauto.core.model.AccountIds.CREDIT_CARD
+        }
         val grossIncome = periodTxs.filter { it.type == TransactionType.INCOME }.sumOf { it.amountPaise }
         val grossExpense = periodTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountPaise }
         val adjustments = periodTxs.filter { it.type == TransactionType.ADJUSTMENT }.sumOf { it.amountPaise }
@@ -345,7 +349,11 @@ class FakeTransactionDao : TransactionDao {
         kotlinx.coroutines.flow.flow { emit(getCumulativeCashflowBeforeSync(startMillis)) }
 
     override suspend fun getCumulativeCashflowBeforeSync(startMillis: Long): Long {
-        val priorTxs = transactions.values.filter { it.occurredAt < startMillis && it.deletedAt == null }
+        val priorTxs = transactions.values.filter {
+            it.occurredAt < startMillis &&
+                it.deletedAt == null &&
+                it.accountId != com.example.expenseauto.core.model.AccountIds.CREDIT_CARD
+        }
         val inc = priorTxs.filter { it.type == TransactionType.INCOME }.sumOf { it.amountPaise }
         val exp = priorTxs.filter { it.type == TransactionType.EXPENSE }.sumOf { it.amountPaise }
         val adj = priorTxs.filter { it.type == TransactionType.ADJUSTMENT }.sumOf { it.amountPaise }
