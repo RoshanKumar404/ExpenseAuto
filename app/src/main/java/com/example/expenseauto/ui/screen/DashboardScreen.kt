@@ -19,13 +19,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountBalance
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Info
@@ -36,6 +39,9 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,32 +50,38 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.expenseauto.core.model.Category
 import com.example.expenseauto.core.model.Money
-import com.example.expenseauto.core.model.Transaction
-import com.example.expenseauto.core.model.TransactionType
+import com.example.expenseauto.ui.component.ChartMode
 import com.example.expenseauto.ui.component.FlatCard
 import com.example.expenseauto.ui.component.FlatIconTile
+import com.example.expenseauto.ui.component.FlatSegmentedControl
 import com.example.expenseauto.ui.component.FlatTokens
 import com.example.expenseauto.ui.component.SmoothMonthlyAnalyticsChart
-import com.example.expenseauto.ui.component.categoryIcon
 import com.example.expenseauto.ui.component.flatButtonElevation
+import com.example.expenseauto.ui.component.rememberIsOnline
+import com.example.expenseauto.ui.theme.AppAccentColor
 import com.example.expenseauto.ui.theme.ThemeMode
 import com.example.expenseauto.ui.viewmodel.DashboardUiState
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -80,19 +92,34 @@ fun DashboardScreen(
     onToggleBankDialog: (Boolean) -> Unit = {},
     onToggleBankEnabled: (String, Boolean) -> Unit = { _, _ -> },
     onAddCustomBank: (String, String?) -> Unit = { _, _ -> },
-    onDeleteTransaction: (String) -> Unit = {},
+    onSetCreditCardTotalLimit: (String) -> Unit = {},
+    onSetCreditCardRepaymentDueDay: (Int?) -> Unit = {},
+    onRecordCreditCardRepayment: (
+        title: String,
+        amountText: String,
+        repaymentDateMillis: Long,
+        deductFromBank: Boolean
+    ) -> Unit = { _, _, _, _ -> },
+    onAddBankTransactionClick: () -> Unit = {},
     onNavigateToPending: () -> Unit,
     onNavigateToNotificationSettings: () -> Unit,
     isNotificationPermissionGranted: Boolean,
     themeMode: ThemeMode = ThemeMode.LIGHT,
     onThemeModeChange: (ThemeMode) -> Unit = {},
+    accentColor: AppAccentColor = AppAccentColor.MOSS,
+    onAccentColorChange: (AppAccentColor) -> Unit = {},
     userName: String = "Roshan",
     onUserNameChange: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showEditNameDialog by remember { mutableStateOf(false) }
     var editNameInput by remember { mutableStateOf(userName) }
-    var recentTxToDelete by remember { mutableStateOf<Transaction?>(null) }
+    var showThemeDialog by remember { mutableStateOf(false) }
+    var showCreditLimitDialog by remember { mutableStateOf(false) }
+    var showCreditDueDateDialog by remember { mutableStateOf(false) }
+    var showCreditRepaymentDialog by remember { mutableStateOf(false) }
+
+    val isOnline = rememberIsOnline()
 
     val formattedDate = remember {
         SimpleDateFormat("EEEE, dd MMM yyyy", Locale.getDefault()).format(Date())
@@ -104,7 +131,7 @@ fun DashboardScreen(
             .background(MaterialTheme.colorScheme.background),
         verticalArrangement = Arrangement.spacedBy(FlatTokens.SectionGap)
     ) {
-        // 1. Quiet Warm Paper Header (no colored block)
+        // 1. Quiet Header with Live Online/Offline Connection Status
         item {
             Column(
                 modifier = Modifier
@@ -128,7 +155,7 @@ fun DashboardScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Box(
+                            Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(4.dp))
                                     .background(MaterialTheme.colorScheme.surfaceVariant)
@@ -137,12 +164,30 @@ fun DashboardScreen(
                                         MaterialTheme.colorScheme.outlineVariant,
                                         RoundedCornerShape(4.dp)
                                     )
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (isOnline) {
+                                                MaterialTheme.colorScheme.secondary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            }
+                                        )
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
                                 Text(
-                                    text = "Offline",
+                                    text = if (isOnline) "Online" else "Offline",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (isOnline) {
+                                        MaterialTheme.colorScheme.secondary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
                                 )
                             }
                         }
@@ -163,15 +208,8 @@ fun DashboardScreen(
                             )
                             HeaderIconAction(
                                 icon = Icons.Default.Palette,
-                                contentDescription = "Switch Color Theme",
-                                onClick = {
-                                    val nextMode = when (themeMode) {
-                                        ThemeMode.LIGHT -> ThemeMode.DARK
-                                        ThemeMode.DARK -> ThemeMode.SYSTEM
-                                        ThemeMode.SYSTEM, ThemeMode.DYNAMIC -> ThemeMode.LIGHT
-                                    }
-                                    onThemeModeChange(nextMode)
-                                }
+                                contentDescription = "Theme and Color Palette",
+                                onClick = { showThemeDialog = true }
                             )
                         }
                     }
@@ -220,7 +258,7 @@ fun DashboardScreen(
             }
         }
 
-        // 2. Quiet Paper Balance Card (numbers & semantic amounts carry the emphasis)
+        // 2. Bank & Debit Card (tuned to match Credit Card layout & live SMS sync)
         item {
             Box(modifier = Modifier.padding(horizontal = FlatTokens.ScreenHorizontalPadding)) {
                 FlatCard(modifier = Modifier.fillMaxWidth()) {
@@ -234,28 +272,92 @@ fun DashboardScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "Total balance",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            IconButton(
-                                onClick = { onToggleHelpSheet(true) },
-                                modifier = Modifier.size(FlatTokens.TouchTargetMin)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.MoreHoriz,
-                                    contentDescription = "Balance Help",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                Text(
+                                    text = "Bank & debit card",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                val bankHint = uiState.latestBankBalance?.accountHint
+                                if (!bankHint.isNullOrBlank()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                            .border(
+                                                1.dp,
+                                                MaterialTheme.colorScheme.outlineVariant,
+                                                RoundedCornerShape(4.dp)
+                                            )
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "A/c $bankHint",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+
+                            TextButton(
+                                onClick = { onToggleHelpSheet(true) },
+                                shape = RoundedCornerShape(FlatTokens.ControlRadius)
+                            ) {
+                                Text(
+                                    text = "Details",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
 
+                        val latestBankTxTime = uiState.bankTransactions.maxOfOrNull { it.occurredAt } ?: 0L
+                        val bankSmsSnapshot = uiState.latestBankBalance
+                        val smsIsLatestBankBalance = bankSmsSnapshot != null &&
+                            (uiState.recordedBalancePaise == 0L || bankSmsSnapshot.updatedAtMillis >= latestBankTxTime)
+
+                        val displayBalancePaise = if (smsIsLatestBankBalance && bankSmsSnapshot != null) {
+                            bankSmsSnapshot.balancePaise
+                        } else {
+                            uiState.recordedBalancePaise
+                        }
+
                         Text(
-                            text = Money.formatPaise(uiState.recordedBalancePaise),
+                            text = if (bankSmsSnapshot != null) {
+                                "Available balance (SMS)"
+                            } else {
+                                "Recorded balance"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        Text(
+                            text = Money.formatPaise(displayBalancePaise),
                             style = MaterialTheme.typography.displayLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
+
+                        if (bankSmsSnapshot != null) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            val acctLabel = bankSmsSnapshot.accountHint?.let { " · A/c $it" }.orEmpty()
+                            val ledgerNote = if (uiState.recordedBalancePaise != displayBalancePaise) {
+                                " · Ledger ${Money.formatPaise(uiState.recordedBalancePaise)}"
+                            } else {
+                                ""
+                            }
+                            Text(
+                                text = "Avl bal: ${Money.formatPaise(bankSmsSnapshot.balancePaise)}$acctLabel$ledgerNote",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
 
                         Spacer(modifier = Modifier.height(16.dp))
 
@@ -317,6 +419,301 @@ fun DashboardScreen(
                                     )
                                 }
                             }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(FlatTokens.ControlRadius))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant,
+                                    RoundedCornerShape(FlatTokens.ControlRadius)
+                                )
+                                .clickable(role = Role.Button) { onToggleBankDialog(true) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.AccountBalance,
+                                    contentDescription = "Tracked banks",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Tracked banks: ${uiState.enabledBankIds.size} active",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Text(
+                                text = "Select",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        OutlinedButton(
+                            onClick = onAddBankTransactionClick,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp),
+                            shape = RoundedCornerShape(FlatTokens.ControlRadius),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.primary
+                            )
+                        ) {
+                            Text(
+                                text = "Add bank / debit entry",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2b. Dedicated Credit Card Balance & Repayment Card
+        item {
+            val cc = uiState.creditCardSummary
+            Box(modifier = Modifier.padding(horizontal = FlatTokens.ScreenHorizontalPadding)) {
+                FlatCard(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(FlatTokens.HeroPadding)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "Credit card",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                val ccHint = cc.accountHint
+                                if (!ccHint.isNullOrBlank()) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                            .border(
+                                                1.dp,
+                                                MaterialTheme.colorScheme.outlineVariant,
+                                                RoundedCornerShape(4.dp)
+                                            )
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = ccHint,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+
+                            TextButton(
+                                onClick = { showCreditLimitDialog = true },
+                                shape = RoundedCornerShape(FlatTokens.ControlRadius)
+                            ) {
+                                Text(
+                                    text = if (cc.totalLimitPaise != null) "Edit limit" else "Set limit",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+
+                        val showAvailableAsHero = cc.totalLimitPaise == null &&
+                            cc.availableLimitPaise != null &&
+                            cc.outstandingPaise == 0L
+
+                        val heroPaise = when {
+                            showAvailableAsHero -> cc.availableLimitPaise ?: 0L
+                            cc.totalLimitPaise != null &&
+                                cc.availableLimitPaise != null &&
+                                cc.outstandingPaise == 0L &&
+                                uiState.creditCardTransactions.isEmpty() ->
+                                maxOf(0L, cc.totalLimitPaise - cc.availableLimitPaise)
+                            else -> cc.outstandingPaise
+                        }
+
+                        Text(
+                            text = if (showAvailableAsHero) {
+                                "Available credit limit"
+                            } else {
+                                "Outstanding due"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        Text(
+                            text = Money.formatPaise(heroPaise),
+                            style = MaterialTheme.typography.displayLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+
+                        if (cc.availableLimitPaise != null || cc.totalLimitPaise != null) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            val limitSummary = buildString {
+                                if (cc.availableLimitPaise != null) {
+                                    append("Avl limit: ${Money.formatPaise(cc.availableLimitPaise)}")
+                                }
+                                if (cc.totalLimitPaise != null) {
+                                    if (isNotEmpty()) append(" · ")
+                                    append("Total ${Money.formatPaise(cc.totalLimitPaise)}")
+                                }
+                            }
+                            Text(
+                                text = limitSummary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+
+                        Spacer(modifier = Modifier.height(16.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                FlatIconTile(
+                                    icon = Icons.Default.CreditCard,
+                                    contentDescription = "Card Expenses",
+                                    size = 36.dp,
+                                    iconSize = 18.dp
+                                )
+                                Column {
+                                    Text(
+                                        text = "Card spend",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = Money.formatPaise(cc.spentPaise),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                FlatIconTile(
+                                    icon = Icons.AutoMirrored.Filled.TrendingDown,
+                                    contentDescription = "Repayments",
+                                    size = 36.dp,
+                                    iconSize = 18.dp
+                                )
+                                Column {
+                                    Text(
+                                        text = "Repaid",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = Money.formatPaise(cc.repaidPaise),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(FlatTokens.ControlRadius))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant,
+                                    RoundedCornerShape(FlatTokens.ControlRadius)
+                                )
+                                .clickable(role = Role.Button) { showCreditDueDateDialog = true }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.CalendarToday,
+                                    contentDescription = "Repayment date",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = computeRepaymentDueLabel(cc.repaymentDueDay),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Text(
+                                text = if (cc.repaymentDueDay != null) "Change" else "Set date",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Button(
+                            onClick = { showCreditRepaymentDialog = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp),
+                            shape = RoundedCornerShape(FlatTokens.ControlRadius),
+                            elevation = flatButtonElevation(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        ) {
+                            Text(
+                                text = "Record card repayment",
+                                style = MaterialTheme.typography.labelLarge
+                            )
                         }
                     }
                 }
@@ -430,143 +827,72 @@ fun DashboardScreen(
             }
         }
 
-        // 5. Active Bank Filter Card
+        // 5. Bank & Debit Monthly Analytics Chart (dedicated History tab holds transaction rows)
         item {
             Box(modifier = Modifier.padding(horizontal = FlatTokens.ScreenHorizontalPadding)) {
-                FlatCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = { onToggleBankDialog(true) }
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(FlatTokens.CardPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            FlatIconTile(
-                                icon = Icons.Default.AccountBalance,
-                                contentDescription = "Active Banks",
-                                size = FlatTokens.CompactTileSize,
-                                iconSize = 20.dp
-                            )
-
-                            Spacer(modifier = Modifier.width(12.dp))
-
-                            Column {
-                                val enabledCount = uiState.enabledBankIds.size
-                                val activeNames = com.example.expenseauto.parser.KnownBankRules.ALL_RULES
-                                    .filter { uiState.enabledBankIds.contains(it.id) }
-                                    .joinToString(", ") { it.name }
-                                    .ifBlank { "All Supported Banks" }
-
-                                Text(
-                                    text = "Active bank filter ($enabledCount)",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = activeNames,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(8.dp))
-
-                        TextButton(
-                            onClick = { onToggleBankDialog(true) },
-                            shape = RoundedCornerShape(FlatTokens.ControlRadius)
-                        ) {
-                            Text(
-                                text = "Select",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 6. Monthly Analytics Chart
-        item {
-            Box(modifier = Modifier.padding(horizontal = FlatTokens.ScreenHorizontalPadding)) {
-                SmoothMonthlyAnalyticsChart(transactions = uiState.allTransactions)
-            }
-        }
-
-        // 7. Recent Transactions Section Header
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = FlatTokens.ScreenHorizontalPadding),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Recent transactions",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = "${uiState.recentTransactions.size} items",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                SmoothMonthlyAnalyticsChart(
+                    transactions = uiState.bankTransactions,
+                    mode = ChartMode.BANK_DEBIT
                 )
             }
         }
 
-        // 8. Recent Transaction Items
-        if (uiState.recentTransactions.isEmpty()) {
-            item {
-                Box(modifier = Modifier.padding(horizontal = FlatTokens.ScreenHorizontalPadding)) {
-                    FlatCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            FlatIconTile(
-                                icon = Icons.AutoMirrored.Filled.ReceiptLong,
-                                contentDescription = "No transactions",
-                                size = FlatTokens.TileSize,
-                                iconSize = 22.dp
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                text = "No transactions yet",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-        } else {
-            items(uiState.recentTransactions, key = { it.id }) { tx ->
-                Box(modifier = Modifier.padding(horizontal = FlatTokens.ScreenHorizontalPadding)) {
-                    TransactionRowItem(
-                        transaction = tx,
-                        category = uiState.categoriesMap[tx.categoryId],
-                        onDeleteClick = { recentTxToDelete = tx }
-                    )
-                }
+        // 7. Credit Card Expenses & Repayment Chart
+        item {
+            Box(modifier = Modifier.padding(horizontal = FlatTokens.ScreenHorizontalPadding)) {
+                SmoothMonthlyAnalyticsChart(
+                    transactions = uiState.creditCardTransactions,
+                    mode = ChartMode.CREDIT_CARD
+                )
             }
         }
 
         item {
             Spacer(modifier = Modifier.height(24.dp))
         }
+    }
+
+    if (showCreditLimitDialog) {
+        CreditCardLimitDialog(
+            currentTotalLimitPaise = uiState.creditCardSummary.totalLimitPaise,
+            onSave = { limitText ->
+                onSetCreditCardTotalLimit(limitText)
+                showCreditLimitDialog = false
+            },
+            onDismiss = { showCreditLimitDialog = false }
+        )
+    }
+
+    if (showCreditDueDateDialog) {
+        CreditCardRepaymentDateDialog(
+            currentDueDay = uiState.creditCardSummary.repaymentDueDay,
+            onSave = { day ->
+                onSetCreditCardRepaymentDueDay(day)
+                showCreditDueDateDialog = false
+            },
+            onDismiss = { showCreditDueDateDialog = false }
+        )
+    }
+
+    if (showCreditRepaymentDialog) {
+        CreditCardRepaymentDialog(
+            suggestedAmountPaise = uiState.creditCardSummary.outstandingPaise,
+            onSave = { title, amountText, repaymentDateMillis, deductFromBank ->
+                onRecordCreditCardRepayment(title, amountText, repaymentDateMillis, deductFromBank)
+                showCreditRepaymentDialog = false
+            },
+            onDismiss = { showCreditRepaymentDialog = false }
+        )
+    }
+
+    if (showThemeDialog) {
+        ThemePaletteDialog(
+            themeMode = themeMode,
+            accentColor = accentColor,
+            onThemeModeChange = onThemeModeChange,
+            onAccentColorChange = onAccentColorChange,
+            onDismiss = { showThemeDialog = false }
+        )
     }
 
     if (showEditNameDialog) {
@@ -619,13 +945,11 @@ fun DashboardScreen(
             onDismissRequest = { onToggleHelpSheet(false) },
             shape = RoundedCornerShape(FlatTokens.CardRadius),
             tonalElevation = 0.dp,
-            title = { Text("Recorded balance", style = MaterialTheme.typography.titleLarge) },
+            title = { Text("Balance tracking", style = MaterialTheme.typography.titleLarge) },
             text = {
                 Text(
-                    "Recorded balance is calculated strictly from approved transactions in ExpenseAuto:\n\n" +
-                        "• Recorded Balance = Opening Balance + Approved Income - Approved Expenses\n\n" +
-                        "• It is not a live bank balance sync.\n" +
-                        "• Pending notifications are excluded until you approve them.",
+                    "Recorded balance equals Opening Balance + Approved Income - Approved Expenses.\n\n" +
+                        "When bank notifications report an Available Balance (Avl Bal), ExpenseAuto captures it and calibrates your balance as alerts are approved.",
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -654,46 +978,136 @@ fun DashboardScreen(
             onDismiss = { onToggleBankDialog(false) }
         )
     }
+}
 
-    if (recentTxToDelete != null) {
-        val tx = recentTxToDelete!!
-        AlertDialog(
-            onDismissRequest = { recentTxToDelete = null },
-            shape = RoundedCornerShape(FlatTokens.CardRadius),
-            tonalElevation = 0.dp,
-            title = { Text("Delete transaction", style = MaterialTheme.typography.titleLarge) },
-            text = {
-                Text(
-                    "Delete '${tx.title}' (${Money.formatPaise(tx.amountPaise)}) permanently? This removes it from your records and updates your balance.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onDeleteTransaction(tx.id)
-                        recentTxToDelete = null
-                    },
-                    shape = RoundedCornerShape(FlatTokens.ControlRadius),
-                    elevation = flatButtonElevation(),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
+@Composable
+private fun ThemePaletteDialog(
+    themeMode: ThemeMode,
+    accentColor: AppAccentColor,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    onAccentColorChange: (AppAccentColor) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(FlatTokens.CardRadius),
+        tonalElevation = 0.dp,
+        title = {
+            Text("Appearance & accent", style = MaterialTheme.typography.titleLarge)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Mode",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                ) {
-                    Text("Delete")
+                    FlatSegmentedControl(
+                        options = ThemeMode.entries,
+                        selectedOption = themeMode,
+                        onOptionSelected = onThemeModeChange,
+                        labelProvider = { mode ->
+                            when (mode) {
+                                ThemeMode.LIGHT -> "Light"
+                                ThemeMode.DARK -> "Dark"
+                                ThemeMode.SYSTEM -> "System"
+                            }
+                        }
+                    )
                 }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { recentTxToDelete = null },
-                    shape = RoundedCornerShape(FlatTokens.ControlRadius)
-                ) {
-                    Text("Cancel")
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Color palette (8 accents)",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    val rows = AppAccentColor.entries.chunked(4)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        rows.forEach { rowColors ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowColors.forEach { option ->
+                                    val isSelected = option == accentColor
+                                    val swatchColor = if (isDarkSurface) option.darkPrimary else option.lightPrimary
+                                    val checkTint = if (isDarkSurface) MaterialTheme.colorScheme.background else Color.White
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(FlatTokens.ControlRadius))
+                                            .background(
+                                                if (isSelected) {
+                                                    MaterialTheme.colorScheme.surfaceVariant
+                                                } else {
+                                                    Color.Transparent
+                                                }
+                                            )
+                                            .border(
+                                                width = if (isSelected) 1.5.dp else 1.dp,
+                                                color = if (isSelected) {
+                                                    swatchColor
+                                                } else {
+                                                    MaterialTheme.colorScheme.outlineVariant
+                                                },
+                                                shape = RoundedCornerShape(FlatTokens.ControlRadius)
+                                            )
+                                            .clickable(role = Role.RadioButton) {
+                                                onAccentColorChange(option)
+                                            }
+                                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .background(swatchColor),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (isSelected) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = "Selected",
+                                                    tint = checkTint,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = option.displayName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
-        )
-    }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(FlatTokens.ControlRadius),
+                elevation = flatButtonElevation(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            ) {
+                Text("Done")
+            }
+        }
+    )
 }
 
 @Composable
@@ -918,76 +1332,388 @@ fun BankSelectionDialog(
 }
 
 @Composable
-fun TransactionRowItem(
-    transaction: Transaction,
-    category: Category?,
-    onDeleteClick: (() -> Unit)? = null
+private fun CreditCardLimitDialog(
+    currentTotalLimitPaise: Long?,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit
 ) {
-    val formatter = remember { SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()) }
-    val formattedDate = formatter.format(Date(transaction.occurredAt))
+    val initialText = remember(currentTotalLimitPaise) {
+        if (currentTotalLimitPaise != null && currentTotalLimitPaise > 0L) {
+            val whole = currentTotalLimitPaise / 100
+            val frac = currentTotalLimitPaise % 100
+            if (frac == 0L) whole.toString() else "$whole.${frac.toString().padStart(2, '0')}"
+        } else {
+            ""
+        }
+    }
+    var limitInput by remember(initialText) { mutableStateOf(initialText) }
 
-    val isIncome = transaction.type == TransactionType.INCOME
-    val amountColor = if (isIncome) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
-    val amountPrefix = if (isIncome) "+ " else "- "
-    val glyph = categoryIcon(category, isIncome)
-
-    FlatCard(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(FlatTokens.CardPadding),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            FlatIconTile(
-                icon = glyph,
-                contentDescription = category?.name ?: if (isIncome) "Income" else "Expense",
-                size = FlatTokens.TileSize,
-                iconSize = 20.dp
-            )
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(FlatTokens.CardRadius),
+        tonalElevation = 0.dp,
+        title = {
+            Text("Credit card limit", style = MaterialTheme.typography.titleLarge)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = transaction.title.ifBlank { transaction.merchant ?: "Transaction" },
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "${category?.name ?: "General"} · $formattedDate",
+                    text = "Set your card's total limit so incoming 'Avl limit' alerts automatically compute your outstanding due.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = limitInput,
+                    onValueChange = { input ->
+                        if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                            limitInput = input
+                        }
+                    },
+                    label = { Text("Total credit limit (₹)") },
+                    placeholder = { Text("100000") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = RoundedCornerShape(FlatTokens.ControlRadius),
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(limitInput) },
+                shape = RoundedCornerShape(FlatTokens.ControlRadius),
+                elevation = flatButtonElevation(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(FlatTokens.ControlRadius)
+            ) {
+                Text("Cancel")
+            }
+        }
+    )
+}
 
-            Spacer(modifier = Modifier.width(8.dp))
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CreditCardRepaymentDialog(
+    suggestedAmountPaise: Long,
+    onSave: (title: String, amountText: String, repaymentDateMillis: Long, deductFromBank: Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val initialAmount = remember(suggestedAmountPaise) {
+        if (suggestedAmountPaise > 0L) {
+            val whole = suggestedAmountPaise / 100
+            val frac = suggestedAmountPaise % 100
+            if (frac == 0L) whole.toString() else "$whole.${frac.toString().padStart(2, '0')}"
+        } else {
+            ""
+        }
+    }
+    var amountInput by remember(initialAmount) { mutableStateOf(initialAmount) }
+    var titleInput by remember { mutableStateOf("Credit Card Repayment") }
+    var selectedDateMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var deductFromBank by remember { mutableStateOf(true) }
 
-            Text(
-                text = "$amountPrefix${Money.formatPaise(transaction.amountPaise)}",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = amountColor
-            )
+    val formattedRepayDate = remember(selectedDateMillis) {
+        SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(selectedDateMillis))
+    }
 
-            if (onDeleteClick != null) {
-                Spacer(modifier = Modifier.width(4.dp))
-                IconButton(
-                    onClick = onDeleteClick,
-                    modifier = Modifier.size(FlatTokens.TouchTargetMin)
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = selectedDateMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        datePickerState.selectedDateMillis?.let { selectedDateMillis = it }
+                        showDatePicker = false
+                    }
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Delete transaction",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
+                    Text("OK")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("Cancel")
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(FlatTokens.CardRadius),
+        tonalElevation = 0.dp,
+        title = {
+            Text("Record card repayment", style = MaterialTheme.typography.titleLarge)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = amountInput,
+                    onValueChange = { input ->
+                        if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                            amountInput = input
+                        }
+                    },
+                    label = { Text("Repayment amount (₹)") },
+                    placeholder = { Text("0.00") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    shape = RoundedCornerShape(FlatTokens.ControlRadius),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(FlatTokens.ControlRadius))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant,
+                            RoundedCornerShape(FlatTokens.ControlRadius)
+                        )
+                        .clickable(role = Role.Button) { showDatePicker = true }
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CalendarToday,
+                            contentDescription = "Select repayment date",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "Repayment date",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = formattedRepayDate,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Change",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                OutlinedTextField(
+                    value = titleInput,
+                    onValueChange = { titleInput = it },
+                    label = { Text("Note / Reference") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(FlatTokens.ControlRadius),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(FlatTokens.ControlRadius))
+                        .clickable(role = Role.Checkbox) { deductFromBank = !deductFromBank }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = deductFromBank,
+                        onCheckedChange = { deductFromBank = it }
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Also deduct from Bank / Debit balance",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(titleInput, amountInput, selectedDateMillis, deductFromBank) },
+                enabled = amountInput.toDoubleOrNull()?.let { it > 0.0 } == true,
+                shape = RoundedCornerShape(FlatTokens.ControlRadius),
+                elevation = flatButtonElevation(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            ) {
+                Text("Record repayment")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                shape = RoundedCornerShape(FlatTokens.ControlRadius)
+            ) {
+                Text("Cancel")
+            }
+        }
+    )
+}
+
+@Composable
+private fun CreditCardRepaymentDateDialog(
+    currentDueDay: Int?,
+    onSave: (Int?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var dayInput by remember(currentDueDay) {
+        mutableStateOf(currentDueDay?.toString().orEmpty())
+    }
+    val presetDays = listOf(1, 5, 10, 15, 20, 25)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(FlatTokens.CardRadius),
+        tonalElevation = 0.dp,
+        title = {
+            Text("Card repayment due date", style = MaterialTheme.typography.titleLarge)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Choose your monthly billing due day (1–31) to track upcoming credit card repayments.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    presetDays.forEach { preset ->
+                        val isSelected = dayInput.toIntOrNull() == preset
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(FlatTokens.ControlRadius))
+                                .background(
+                                    if (isSelected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceVariant
+                                    }
+                                )
+                                .border(
+                                    1.dp,
+                                    if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                    RoundedCornerShape(FlatTokens.ControlRadius)
+                                )
+                                .clickable(role = Role.Button) { dayInput = preset.toString() }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "$preset",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = dayInput,
+                    onValueChange = { input ->
+                        if (input.isEmpty() || (input.all { it.isDigit() } && input.length <= 2)) {
+                            dayInput = input
+                        }
+                    },
+                    label = { Text("Day of month (1–31)") },
+                    placeholder = { Text("e.g. 5") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = RoundedCornerShape(FlatTokens.ControlRadius),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val parsed = dayInput.toIntOrNull()?.takeIf { it in 1..31 }
+                    onSave(parsed)
+                },
+                shape = RoundedCornerShape(FlatTokens.ControlRadius),
+                elevation = flatButtonElevation(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            ) {
+                Text("Save")
+            }
+        },
+        dismissButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (currentDueDay != null) {
+                    TextButton(
+                        onClick = { onSave(null) },
+                        shape = RoundedCornerShape(FlatTokens.ControlRadius)
+                    ) {
+                        Text("Clear")
+                    }
+                }
+                TextButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(FlatTokens.ControlRadius)
+                ) {
+                    Text("Cancel")
+                }
+            }
+        }
+    )
+}
+
+private fun computeRepaymentDueLabel(dueDay: Int?): String {
+    if (dueDay == null || dueDay !in 1..31) {
+        return "Repayment due date: Not set"
+    }
+    val today = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    val nextDue = (today.clone() as Calendar).apply {
+        val maxDayThisMonth = getActualMaximum(Calendar.DAY_OF_MONTH)
+        set(Calendar.DAY_OF_MONTH, minOf(dueDay, maxDayThisMonth))
+        if (timeInMillis < today.timeInMillis) {
+            add(Calendar.MONTH, 1)
+            val maxDayNextMonth = getActualMaximum(Calendar.DAY_OF_MONTH)
+            set(Calendar.DAY_OF_MONTH, minOf(dueDay, maxDayNextMonth))
         }
     }
+    val daysUntil = ((nextDue.timeInMillis - today.timeInMillis) / (24L * 60L * 60L * 1000L)).toInt()
+    val dateStr = SimpleDateFormat("dd MMM", Locale.getDefault()).format(nextDue.time)
+    val whenText = when (daysUntil) {
+        0 -> "Due today"
+        1 -> "Tomorrow"
+        else -> "in $daysUntil days"
+    }
+    return "Repayment date: $dateStr ($whenText)"
 }

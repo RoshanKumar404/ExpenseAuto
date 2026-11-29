@@ -50,7 +50,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.expenseauto.core.model.AccountIds
 import com.example.expenseauto.core.model.Category
+import com.example.expenseauto.core.model.EventType
 import com.example.expenseauto.core.model.Money
 import com.example.expenseauto.core.model.PendingTransaction
 import com.example.expenseauto.core.model.TransactionType
@@ -120,6 +122,9 @@ fun PendingQueueScreen(
             }
         }
     } else {
+        val uniquePendingList = remember(uiState.pendingList) {
+            uiState.pendingList.distinctBy { it.id }
+        }
         Box(
             modifier = modifier
                 .fillMaxSize()
@@ -187,7 +192,7 @@ fun PendingQueueScreen(
                     }
                 }
 
-                items(uiState.pendingList, key = { it.id }) { pending ->
+                items(uniquePendingList, key = { it.id }) { pending ->
                     val isSelected = validSelectedIds.contains(pending.id)
                     PendingTransactionCard(
                         pending = pending,
@@ -347,13 +352,73 @@ fun PendingTransactionCard(
                     Spacer(modifier = Modifier.width(12.dp))
 
                     Column {
+                        val isCreditCardItem = pending.accountId == AccountIds.CREDIT_CARD
+                        val accountBadge = if (isCreditCardItem) "Credit Card" else "Bank"
+                        val directionLabel = when (pending.eventType) {
+                            EventType.CC_REPAYMENT -> "CC Repayment"
+                            EventType.CREDIT -> "Credit"
+                            EventType.REFUND -> "Refund"
+                            EventType.REVERSAL -> "Reversal"
+                            EventType.OWN_TRANSFER -> "Transfer"
+                            else -> if (isCreditCardItem) "CC Spend" else "Debit"
+                        }
+                        val modeLabel = pending.paymentMode.label
+                        val balSnippet = pending.reportedBalancePaise?.let { bal ->
+                            if (isCreditCardItem) {
+                                "Avl ${Money.formatPaise(bal)}"
+                            } else {
+                                "Bal ${Money.formatPaise(bal)}"
+                            }
+                        }
+                        val subMeta = listOfNotNull(
+                            directionLabel,
+                            modeLabel,
+                            balSnippet,
+                            dateStr
+                        ).joinToString(" · ")
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = pending.merchant ?: pending.eventType.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(
+                                        if (isCreditCardItem) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant
+                                        }
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (isCreditCardItem) {
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant
+                                        },
+                                        RoundedCornerShape(4.dp)
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = accountBadge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isCreditCardItem) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                        }
                         Text(
-                            text = pending.merchant ?: pending.eventType.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = dateStr,
+                            text = subMeta,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

@@ -46,8 +46,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.expenseauto.core.model.AccountIds
 import com.example.expenseauto.core.model.Category
 import com.example.expenseauto.core.model.CategoryKind
+import com.example.expenseauto.core.model.TransactionSource
 import com.example.expenseauto.core.model.TransactionType
 import com.example.expenseauto.ui.component.FlatSegmentedControl
 import com.example.expenseauto.ui.component.FlatTokens
@@ -58,11 +60,21 @@ import com.example.expenseauto.ui.component.rememberReducedMotion
 @Composable
 fun AddEditTransactionDialog(
     categories: List<Category>,
+    initialAccountId: String = AccountIds.PRIMARY_BANK,
     onDismiss: () -> Unit,
-    onConfirm: (title: String, amountText: String, type: TransactionType, categoryId: String) -> Unit,
+    onConfirm: (
+        title: String,
+        amountText: String,
+        type: TransactionType,
+        categoryId: String,
+        accountId: String,
+        source: TransactionSource
+    ) -> Unit,
     onCreateCategory: ((name: String, kind: CategoryKind) -> String)? = null
 ) {
     var selectedTabIndex by remember { mutableIntStateOf(0) }
+    var selectedAccountId by remember(initialAccountId) { mutableStateOf(initialAccountId) }
+    val isCreditCard = selectedAccountId == AccountIds.CREDIT_CARD
     val currentType = if (selectedTabIndex == 0) TransactionType.EXPENSE else TransactionType.INCOME
     val targetKind = if (selectedTabIndex == 0) CategoryKind.EXPENSE else CategoryKind.INCOME
 
@@ -139,6 +151,17 @@ fun AddEditTransactionDialog(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 FlatSegmentedControl(
+                    options = listOf(AccountIds.PRIMARY_BANK, AccountIds.CREDIT_CARD),
+                    selectedOption = selectedAccountId,
+                    onOptionSelected = { selectedAccountId = it },
+                    labelProvider = { acctId ->
+                        if (acctId == AccountIds.CREDIT_CARD) "Credit Card" else "Bank / Debit"
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                FlatSegmentedControl(
                     options = listOf(TransactionType.EXPENSE, TransactionType.INCOME),
                     selectedOption = currentType,
                     onOptionSelected = { type ->
@@ -146,7 +169,11 @@ fun AddEditTransactionDialog(
                         showNewCategoryInput = false
                     },
                     labelProvider = { type ->
-                        if (type == TransactionType.EXPENSE) "Expense" else "Income"
+                        if (isCreditCard) {
+                            if (type == TransactionType.EXPENSE) "Card Spend" else "Repayment"
+                        } else {
+                            if (type == TransactionType.EXPENSE) "Expense" else "Income"
+                        }
                     },
                     activeColorProvider = { type ->
                         if (type == TransactionType.EXPENSE) {
@@ -363,7 +390,12 @@ fun AddEditTransactionDialog(
                     val catId = selectedCategory?.id
                         ?: dynamicCategories.firstOrNull()?.id
                         ?: if (selectedTabIndex == 0) "cat_food" else "cat_salary"
-                    onConfirm(title, amountText, currentType, catId)
+                    val resolvedSource = if (isCreditCard && currentType == TransactionType.INCOME) {
+                        TransactionSource.CC_REPAYMENT
+                    } else {
+                        TransactionSource.MANUAL
+                    }
+                    onConfirm(title, amountText, currentType, catId, selectedAccountId, resolvedSource)
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -376,8 +408,13 @@ fun AddEditTransactionDialog(
                 ),
                 enabled = amountText.isNotBlank()
             ) {
+                val actionLabel = if (isCreditCard) {
+                    if (selectedTabIndex == 0) "card expense" else "repayment"
+                } else {
+                    if (selectedTabIndex == 0) "expense" else "income"
+                }
                 Text(
-                    text = "Save ${if (selectedTabIndex == 0) "expense" else "income"}",
+                    text = "Save $actionLabel",
                     style = MaterialTheme.typography.labelLarge
                 )
             }
