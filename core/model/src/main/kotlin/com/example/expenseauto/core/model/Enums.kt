@@ -17,7 +17,8 @@ enum class TransactionSource {
     MANUAL,
     NOTIFICATION,
     REVERSAL,
-    REFUND
+    REFUND,
+    CC_REPAYMENT
 }
 
 /**
@@ -40,6 +41,7 @@ enum class EventType {
     FAILED,
     BALANCE_ALERT,
     OWN_TRANSFER,
+    CC_REPAYMENT,
     UNKNOWN
 }
 
@@ -70,10 +72,11 @@ enum class CategoryKind {
 }
 
 /**
- * Supported account classification for v1.
+ * Supported account classification.
  */
 enum class AccountType {
     BANK,
+    CREDIT_CARD,
     CASH
 }
 
@@ -83,4 +86,29 @@ enum class AccountType {
 enum class ReminderState {
     ARMED,
     NOTIFIED
+}
+
+/**
+ * Payment instrument / rail extracted from a financial notification.
+ */
+enum class PaymentMode(val label: String) {
+    UPI("UPI"),
+    CREDIT_CARD("Credit Card"),
+    DEBIT_CARD("Debit Card"),
+    IMPS("IMPS"),
+    NEFT("NEFT"),
+    RTGS("RTGS"),
+    ATM("ATM"),
+    NETBANKING("NetBanking"),
+    WALLET("Wallet"),
+    OTHER("Bank")
+}
+
+/**
+ * Load-balancer target database chosen by the notification router.
+ */
+enum class NotificationRoute {
+    BANK_DEBIT_DB,
+    CREDIT_CARD_DB,
+    IGNORE
 }

@@ -1,7 +1,10 @@
 # Built application files
 **/build/
+**/bin/
+**/build_corrupt_*/
 build/
 *.apk
+!website/downloads/*.apk
 *.aar
 *.aab
 

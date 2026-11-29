@@ -11,5 +11,10 @@ data class ParsedEvent(
     val accountHint: String?,
     val occurredAt: Long,
     val confidence: Float,
-    val rawTextSafeExcerpt: String
+    val rawTextSafeExcerpt: String,
+    val availableBalancePaise: Long? = null,
+    val availableCreditLimitPaise: Long? = null,
+    val isCreditCard: Boolean = false,
+    val paymentMode: PaymentMode = PaymentMode.OTHER,
+    val route: NotificationRoute = NotificationRoute.IGNORE
 )

@@ -18,5 +18,8 @@ data class PendingTransaction(
     val confidence: Float,
     val needsReview: Boolean,
     val status: PendingStatus = PendingStatus.PENDING,
-    val evidenceJson: String
+    val evidenceJson: String,
+    val accountId: String = AccountIds.PRIMARY_BANK,
+    val paymentMode: PaymentMode = PaymentMode.OTHER,
+    val reportedBalancePaise: Long? = null
 )

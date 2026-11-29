@@ -15,7 +15,9 @@ data class Transaction(
     val accountId: String,
     val source: TransactionSource,
     val fromPendingId: String?,
-    val deletedAt: Long? = null
+    val deletedAt: Long? = null,
+    val paymentMode: PaymentMode = PaymentMode.OTHER,
+    val reportedBalancePaise: Long? = null
 ) {
     val isDeleted: Boolean get() = deletedAt != null
 }
