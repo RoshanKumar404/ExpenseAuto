@@ -124,9 +124,17 @@ object KnownBankRules {
         name = "Canara Bank",
         packageNames = listOf("com.canarabank.ai1"),
         senderPatterns = listOf("CANBNK", "CANARA"),
-        refIdRegexes = listOf(Regex("(?i)UPI/(\\d{12})"), Regex("(?i)Ref\\s*(\\d{10,12})")),
-        accountHintRegexes = listOf(Regex("(?i)a/c\\s*X*(\\d{4})")),
-        merchantRegexes = listOf(Regex("(?i)to\\s+([^\\.]+?)(?:\\.|\n|\\s+Avl|$)"))
+        refIdRegexes = listOf(
+            Regex("(?i)UPI\\s*[:\\./-]\\s*(\\d{12})"),
+            Regex("(?i)Ref\\s*[:\\.-]?\\s*(\\d{10,12})")
+        ),
+        accountHintRegexes = listOf(
+            Regex("(?i)(?:a/c|acct|account|creditcard|credit\\s*card)\\s*[X\\*]*(\\d{3,4})")
+        ),
+        merchantRegexes = listOf(
+            Regex("(?i)CreditCard\\s*[X\\*\\d]+\\s*:\\s*([^\\.;\\n]+?)(?:\\s+on|\\.|;|\n|$)"),
+            Regex("(?i)to\\s+([^\\.;\\n]+?)(?:;|\\.|\n|\\s+Avl|\\s+Bal|\\s+UPI|$)")
+        )
     )
 
     val UNION = BankRule(
@@ -241,15 +249,18 @@ object KnownBankRules {
         "com.google.android.apps.messaging",
         "com.samsung.android.messaging",
         "com.android.mms",
+        "com.android.messaging",
         "com.miui.smsextra",
         "com.oneplus.mms",
         "com.coloros.mms",
         "com.vivo.mms",
-        "com.bbk.mms"
+        "com.bbk.mms",
+        "com.motorola.messaging",
+        "com.sonyericsson.conversations"
     )
 
     private val FINANCIAL_KEYWORD_REGEX = Regex(
-        "(?i)\\b(?:debited|credited|spent|paid|received|refund|reversal|a/c|account|avl bal|available balance|upi/|utr)\\b"
+        "(?i)\\b(?:debited|credited|spent|paid|received|refund|reversal|withdrawn|purchase|charged|deposited|dr\\.?\\s*(?:rs\\.?|inr|₹)|cr\\.?\\s*(?:rs\\.?|inr|₹)|a/c|acct|account|credit\\s*card|creditcard|avl\\.?\\s*limit|avail(?:able)?\\s*(?:credit\\s*)?limit|avl\\s*bal|avail(?:able)?\\s*bal(?:ance)?|clear\\s*bal(?:ance)?|closing\\s*bal(?:ance)?|current\\s*bal(?:ance)?|total\\s*bal(?:ance)?|bal\\s*(?:is|rs\\.?|inr|₹)|balance\\s*(?:is|rs\\.?|inr|₹)|upi[:/]|utr)\\b"
     )
 
     fun createCustomRule(name: String, senderPattern: String? = null): BankRule {
@@ -295,7 +306,7 @@ object KnownBankRules {
 
     /**
      * Determines whether an incoming notification package/sender is an allowed financial source.
-     * Respects user's active bank selection (including custom bank rules) and discards unselected sources.
+     * Enforces package trust boundaries so chat/browser/game apps cannot spoof bank sender strings.
      */
     fun isAllowedSource(
         packageName: String?,
@@ -304,33 +315,55 @@ object KnownBankRules {
         activeBankIds: Set<String>? = null,
         customRules: List<BankRule> = emptyList()
     ): Boolean {
-        if (text.isBlank()) return false
+        if (text.isBlank() || packageName.isNullOrBlank()) return false
 
+        val allRules = getAllRules(customRules)
         val activeRules = getActiveRules(activeBankIds, customRules)
         val activePackages = activeRules.flatMap { it.packageNames }.toSet()
-        val activeSenderPatterns = activeRules.flatMap { it.senderPatterns }
 
-        // 1. Direct match with an active bank/UPI application package
-        if (!packageName.isNullOrEmpty() && activePackages.contains(packageName)) {
+        // 1. Direct match with an active bank or UPI application package
+        if (activePackages.contains(packageName)) {
             return true
         }
 
-        // 2. Direct match with an active bank sender ID pattern in title or body (e.g. HDFCBK, SBIBNK)
-        val senderMatch = activeSenderPatterns.any { pattern ->
-            (!title.isNullOrBlank() && title.contains(pattern, ignoreCase = true)) ||
-                    text.contains(pattern, ignoreCase = true)
+        // 2. Only system SMS apps may trigger sender-pattern or SMS financial-keyword matching.
+        // Non-SMS third-party apps (e.g. WhatsApp, Instagram, browsers) are strictly rejected.
+        if (!SMS_PACKAGES.contains(packageName)) {
+            return false
         }
-        if (senderMatch) {
+
+        val activeSenderMatch = activeRules.any { rule ->
+            rule.senderPatterns.any { pattern -> matchesSenderToken(title, text, pattern) }
+        }
+        if (activeSenderMatch) {
             return true
         }
 
-        // 3. System SMS app notification containing explicit financial payment keywords
-        if (!packageName.isNullOrEmpty() && SMS_PACKAGES.contains(packageName)) {
-            return FINANCIAL_KEYWORD_REGEX.containsMatchIn(text) ||
-                    (!title.isNullOrBlank() && FINANCIAL_KEYWORD_REGEX.containsMatchIn(title))
+        // If the SMS clearly belongs to a known bank that the user disabled, discard it.
+        if (!activeBankIds.isNullOrEmpty()) {
+            val inactiveRules = allRules.filterNot { activeBankIds.contains(it.id) || it.id == "upi_apps" }
+            val matchesInactiveBank = inactiveRules.any { rule ->
+                rule.senderPatterns.any { pattern -> matchesSenderToken(title, text, pattern) }
+            }
+            if (matchesInactiveBank) {
+                return false
+            }
         }
 
-        // 4. All other non-financial or unselected bank sources are discarded
-        return false
+        // 3. Generic bank SMS fallback inside trusted SMS apps when explicit financial terms appear
+        return FINANCIAL_KEYWORD_REGEX.containsMatchIn(text) ||
+            (!title.isNullOrBlank() && FINANCIAL_KEYWORD_REGEX.containsMatchIn(title))
+    }
+
+    private fun matchesSenderToken(title: String?, text: String, pattern: String): Boolean {
+        if (pattern.isBlank()) return false
+        val escaped = Regex.escape(pattern)
+        val headerRegex = Regex("(?i)(?:^|[^a-z0-9])$escaped(?:$|[^a-z0-9])")
+        if (!title.isNullOrBlank() && headerRegex.containsMatchIn(title)) {
+            return true
+        }
+        // Only allow body matching for longer explicit sender codes (e.g. HDFCBK, SBIBNK) to avoid
+        // common-word collisions like "Bob" or "Yes".
+        return pattern.length >= 5 && headerRegex.containsMatchIn(text)
     }
 }

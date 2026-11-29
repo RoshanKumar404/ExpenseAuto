@@ -103,7 +103,10 @@ object SmartCategorizer {
             return matchesAny(cleanMerchant, keywords) || matchesAny(cleanText, keywords)
         }
 
-        // 1. Credits / Income
+        // 1. Credits / Income / Card Repayment
+        if (eventType == EventType.CC_REPAYMENT) {
+            return CAT_BILLS
+        }
         if (eventType == EventType.CREDIT) {
             if (matches(SALARY_KEYWORDS)) {
                 return CAT_SALARY
@@ -153,6 +156,7 @@ object SmartCategorizer {
         // Default fallbacks based on event type
         return when (eventType) {
             EventType.CREDIT -> CAT_OTHER_INCOME
+            EventType.CC_REPAYMENT -> CAT_BILLS
             EventType.DEBIT -> null
             EventType.REFUND, EventType.REVERSAL -> CAT_OTHER_INCOME
             else -> null

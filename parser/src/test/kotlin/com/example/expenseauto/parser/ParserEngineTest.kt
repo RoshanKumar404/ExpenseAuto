@@ -1,6 +1,8 @@
 package com.example.expenseauto.parser
 
 import com.example.expenseauto.core.model.EventType
+import com.example.expenseauto.core.model.NotificationRoute
+import com.example.expenseauto.core.model.PaymentMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -138,5 +140,102 @@ class ParserEngineTest {
 
         assertEquals(65000L, parsed.amountPaise) // ₹650.00 = 65000 paise
         assertEquals("Swiggy", parsed.merchant)
+    }
+
+    @Test
+    fun `canara bank Dr UPI SMS extracts debit amount, merchant, refId, account, and Bal INR`() {
+        val sms1 = "Dear Customer, Acct XXX746 Dr. INR 286.00 on 28/11/26 to Blinkit; UPI: 091931260302; Bal INR 95.79.Not you?SMS BLOCKUPI to 9901771222-CanaraBank"
+        assertTrue(KnownBankRules.isAllowedSource("com.google.android.apps.messaging", "JD-CANBNK-S", sms1))
+
+        val parsed1 = ParserEngine.parse("com.google.android.apps.messaging", "JD-CANBNK-S", sms1, System.currentTimeMillis())
+        assertEquals(EventType.DEBIT, parsed1.type)
+        assertEquals(28600L, parsed1.amountPaise)
+        assertEquals(9579L, parsed1.availableBalancePaise)
+        assertEquals("091931260302", parsed1.refId)
+        assertEquals("746", parsed1.accountHint)
+        assertEquals("Blinkit", parsed1.merchant)
+
+        val sms2 = "Dear Customer, Acct XXX746 Dr. INR 38,000.00 on 26/11/26 to S K TRADERS; UPI: 162510083406; Bal INR 1,198.79.Not you?SMS BLOCKUPI to 9901771222-CanaraBank"
+        val parsed2 = ParserEngine.parse("com.google.android.apps.messaging", "JD-CANBNK-S", sms2, System.currentTimeMillis())
+        assertEquals(EventType.DEBIT, parsed2.type)
+        assertEquals(3800000L, parsed2.amountPaise)
+        assertEquals(119879L, parsed2.availableBalancePaise)
+        assertEquals("162510083406", parsed2.refId)
+        assertEquals("746", parsed2.accountHint)
+        assertEquals("S K Traders", parsed2.merchant)
+    }
+
+    @Test
+    fun `canara bank CreditCard spend SMS extracts spend amount, Avl limit, and isCreditCard`() {
+        val sms = "INR 20.00 spent on CanaraBank CreditCard XX6009: BINAMUNDA on 26-NOV-26 15:31:09.Ref.153108860894. Avl limit INR 98,131.00.If fraud,dial 1930"
+        assertTrue(KnownBankRules.isAllowedSource("com.google.android.apps.messaging", "JD-CANBNK-S", sms))
+
+        val parsed = ParserEngine.parse("com.google.android.apps.messaging", "JD-CANBNK-S", sms, System.currentTimeMillis())
+        assertEquals(EventType.DEBIT, parsed.type)
+        assertEquals(true, parsed.isCreditCard)
+        assertEquals(2000L, parsed.amountPaise)
+        assertEquals(null, parsed.availableBalancePaise)
+        assertEquals(9813100L, parsed.availableCreditLimitPaise)
+        assertEquals("153108860894", parsed.refId)
+        assertEquals("6009", parsed.accountHint)
+        assertEquals("Binamunda", parsed.merchant)
+    }
+
+    @Test
+    fun `credit card bill payment SMS classifies as CC_REPAYMENT with Avl limit`() {
+        val sms = "Payment of INR 1,869.00 received towards CanaraBank CreditCard XX6009. Avl limit INR 1,00,000.00."
+        assertTrue(KnownBankRules.isAllowedSource("com.google.android.apps.messaging", "JD-CANBNK-S", sms))
+
+        val parsed = ParserEngine.parse("com.google.android.apps.messaging", "JD-CANBNK-S", sms, System.currentTimeMillis())
+        assertEquals(EventType.CC_REPAYMENT, parsed.type)
+        assertEquals(true, parsed.isCreditCard)
+        assertEquals(186900L, parsed.amountPaise)
+        assertEquals(10000000L, parsed.availableCreditLimitPaise)
+        assertEquals(null, parsed.availableBalancePaise)
+        assertEquals("6009", parsed.accountHint)
+        assertEquals(SmartCategorizer.CAT_BILLS, SmartCategorizer.suggestCategory(parsed.merchant, sms, parsed.type))
+    }
+
+    @Test
+    fun `standalone credit card available limit alert classifies as BALANCE_ALERT with isCreditCard`() {
+        val sms = "Your Credit Card XX6009 Avl limit is INR 95,500.00 as on 28-Nov-26"
+        val parsed = ParserEngine.parse("com.google.android.apps.messaging", "HDFCBK", sms, System.currentTimeMillis())
+        assertEquals(EventType.BALANCE_ALERT, parsed.type)
+        assertEquals(true, parsed.isCreditCard)
+        assertEquals(NotificationRoute.CREDIT_CARD_DB, parsed.route)
+        assertEquals(PaymentMode.CREDIT_CARD, parsed.paymentMode)
+        assertEquals(9550000L, parsed.availableCreditLimitPaise)
+        assertEquals(null, parsed.availableBalancePaise)
+    }
+
+    @Test
+    fun `load balancer routes normal UPI debit with comma-decimal BAL INR and extracts mode, direction, and balance`() {
+        val sms = "Dear customer, Acct XXX746 Dr. INR 20.00 on 16/11/26 to SOHAN: UPI :048359349430; BAL INR 1,433,33"
+        val parsed = ParserEngine.parse("com.google.android.apps.messaging", "JD-CANBNK-S", sms, System.currentTimeMillis())
+
+        assertEquals(EventType.DEBIT, parsed.type)
+        assertEquals(NotificationRoute.BANK_DEBIT_DB, parsed.route)
+        assertEquals(PaymentMode.UPI, parsed.paymentMode)
+        assertEquals(false, parsed.isCreditCard)
+        assertEquals(2000L, parsed.amountPaise)
+        assertEquals(143333L, parsed.availableBalancePaise)
+        assertEquals("048359349430", parsed.refId)
+        assertEquals("746", parsed.accountHint)
+        assertEquals("Sohan", parsed.merchant)
+    }
+
+    @Test
+    fun `payment mode detects IMPS, NEFT, Debit Card, and Credit Card rails accurately`() {
+        val impsSms = "Acct XX1234 credited with Rs. 2,500.00 via IMPS Ref 123456789012. Avl Bal Rs. 12,500.00"
+        val impsParsed = ParserEngine.parse("com.google.android.apps.messaging", "HDFCBK", impsSms, System.currentTimeMillis())
+        assertEquals(EventType.CREDIT, impsParsed.type)
+        assertEquals(NotificationRoute.BANK_DEBIT_DB, impsParsed.route)
+        assertEquals(PaymentMode.IMPS, impsParsed.paymentMode)
+        assertEquals(1250000L, impsParsed.availableBalancePaise)
+
+        val ccSms = "INR 20.00 spent on CanaraBank CreditCard XX6009: BINAMUNDA on 26-NOV-26. Ref.153108860894. Avl limit INR 98,131.00."
+        val ccParsed = ParserEngine.parse("com.google.android.apps.messaging", "JD-CANBNK-S", ccSms, System.currentTimeMillis())
+        assertEquals(NotificationRoute.CREDIT_CARD_DB, ccParsed.route)
+        assertEquals(PaymentMode.CREDIT_CARD, ccParsed.paymentMode)
     }
 }

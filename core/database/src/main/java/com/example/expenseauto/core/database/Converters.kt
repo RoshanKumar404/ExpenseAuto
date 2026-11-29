@@ -5,6 +5,7 @@ import com.example.expenseauto.core.model.AccountType
 import com.example.expenseauto.core.model.CategoryKind
 import com.example.expenseauto.core.model.EventType
 import com.example.expenseauto.core.model.LinkKind
+import com.example.expenseauto.core.model.PaymentMode
 import com.example.expenseauto.core.model.PendingStatus
 import com.example.expenseauto.core.model.RawEventStatus
 import com.example.expenseauto.core.model.ReminderState
@@ -74,4 +75,11 @@ class Converters {
     @TypeConverter
     fun toReminderState(value: String?): ReminderState? =
         value?.let { runCatching { ReminderState.valueOf(it) }.getOrNull() }
+
+    @TypeConverter
+    fun fromPaymentMode(value: PaymentMode?): String? = value?.name
+
+    @TypeConverter
+    fun toPaymentMode(value: String?): PaymentMode? =
+        value?.let { runCatching { PaymentMode.valueOf(it) }.getOrNull() }
 }
